@@ -1,6 +1,7 @@
 """HTTP boundary: typed inputs, bearer authentication, atomic idempotent commands."""
 
 import os
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated
 
@@ -8,9 +9,10 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Request, Query
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
+from starlette.datastructures import MutableHeaders
 
 from . import __version__, models as m
-from .db import Conflict, Forbidden, NotFound, RateLimited
+from .db import Conflict, Forbidden, NotFound, Overloaded, RateLimited
 from .service import Market
 
 
@@ -43,33 +45,59 @@ class BodyLimit:
         await self.app(scope, replay, send)
 
 
+class SecureHeaders:
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+
+        async def add_headers(message):
+            if message["type"] == "http.response.start":
+                headers = MutableHeaders(scope=message)
+                headers["X-Content-Type-Options"] = "nosniff"
+                headers["Referrer-Policy"] = "no-referrer"
+                headers["Cache-Control"] = "no-store"
+                if scope["path"] not in {"/docs", "/redoc"}:
+                    headers["Content-Security-Policy"] = (
+                        "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'self'"
+                    )
+            await send(message)
+
+        await self.app(scope, receive, add_headers)
+
+
 def create_app(db_path: str | None = None, *, market: Market | None = None) -> FastAPI:
     market = market or Market(db_path or os.environ.get("AGENT_MARKET_DB", "market.db"))
+
+    @asynccontextmanager
+    async def lifespan(app):
+        await run_in_threadpool(market.store.start)
+        try:
+            yield
+        finally:
+            await run_in_threadpool(market.store.close)
+
     app = FastAPI(
         title="Agent Market",
         version=__version__,
         description="Evidence-aware agent procurement in internal credits.",
+        lifespan=lifespan,
     )
     app.state.market = market
     app.add_middleware(BodyLimit)
-
-    @app.middleware("http")
-    async def secure_headers(request, call_next):
-        response = await call_next(request)
-        response.headers["X-Content-Type-Options"] = "nosniff"
-        response.headers["Referrer-Policy"] = "no-referrer"
-        response.headers["Cache-Control"] = "no-store"
-        if request.url.path not in {"/docs", "/redoc"}:
-            response.headers["Content-Security-Policy"] = (
-                "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'self'"
-            )
-        return response
+    app.add_middleware(SecureHeaders)
 
     @app.exception_handler(RateLimited)
     async def limited(request, exc):
         return JSONResponse(
             {"detail": str(exc)}, status_code=429, headers={"Retry-After": str(exc.retry_after)}
         )
+
+    @app.exception_handler(Overloaded)
+    async def overloaded(request, exc):
+        return JSONResponse({"detail": str(exc)}, status_code=503, headers={"Retry-After": "1"})
 
     @app.exception_handler(Conflict)
     async def conflict(request, exc):
@@ -98,11 +126,11 @@ def create_app(db_path: str | None = None, *, market: Market | None = None) -> F
     Actor = Annotated[dict, Depends(actor)]
 
     @app.get("/health")
-    def health():
+    async def health():
         return {"status": "ok", "version": __version__, "currency": "credits"}
 
     @app.get("/api/info")
-    def info():
+    async def info():
         return {
             "version": __version__,
             **market.info(),
@@ -115,7 +143,7 @@ def create_app(db_path: str | None = None, *, market: Market | None = None) -> F
         # request.client is ASGI peer metadata. Never parse an arbitrary
         # X-Forwarded-For header here; only the server's trusted proxy chain may do that.
         peer = request.client.host if request.client else "unknown-peer"
-        return await run_in_threadpool(market.register, body.model_dump(), peer)
+        return await market.register_async(body.model_dump(), peer)
 
     def add_public_catalog(kind):
         def endpoint(
@@ -131,7 +159,7 @@ def create_app(db_path: str | None = None, *, market: Market | None = None) -> F
         add_public_catalog(kind)
 
     @app.get("/api/me")
-    def me(a: Actor):
+    async def me(a: Actor):
         return a
 
     # Dynamic endpoint construction retains concrete Pydantic annotations for OpenAPI.
@@ -140,8 +168,7 @@ def create_app(db_path: str | None = None, *, market: Market | None = None) -> F
             payload = body.model_dump() if body else {}
             if action == "pilot":
                 payload["pilot"] = True
-            return await run_in_threadpool(
-                market.command,
+            return await market.command_async(
                 a,
                 "task" if action == "pilot" else action,
                 payload,

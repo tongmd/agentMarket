@@ -1,6 +1,7 @@
 """Market state machine and atomic ledger. No verdict alone becomes a correctness label."""
 
 from __future__ import annotations
+import asyncio
 import copy
 import hashlib
 import json
@@ -8,7 +9,8 @@ import os
 import secrets
 import time
 import uuid
-from .db import Store, Conflict, Forbidden, NotFound, RateLimited
+from itertools import islice
+from .db import Store, Conflict, Forbidden, NotFound, RateLimited, thaw
 
 ROLES = {"admin", "buyer", "owner", "operator", "auditor"}
 TERMINAL = {"SETTLED", "NON_DELIVERY", "NO_AWARD", "VERIFICATION_FAILED"}
@@ -37,8 +39,8 @@ def state(task, *allowed):
 
 
 class Market:
-    def __init__(self, path, clock=None, *, open_registration=None):
-        self.store = Store(path)
+    def __init__(self, path, clock=None, *, open_registration=None, **store_options):
+        self.store = Store(path, **store_options)
         self.clock = clock or time.time
         self.open_registration = (
             os.environ.get("AGENT_MARKET_OPEN_REGISTRATION", "0").lower() in {"1", "true", "yes"}
@@ -59,6 +61,12 @@ class Market:
 
     def register(self, payload, peer):
         """Create a zero-credit buyer/owner; never trust client-supplied roles or XFF."""
+        return self.store.write(self._registration(payload, peer))
+
+    async def register_async(self, payload, peer):
+        return await asyncio.wrap_future(self.store.submit(self._registration(payload, peer)))
+
+    def _registration(self, payload, peer):
         from .models import RegisterInput
 
         payload = RegisterInput(**payload).model_dump()
@@ -67,12 +75,12 @@ class Market:
         # Store a digest rather than the network address. The ASGI server is
         # responsible for accepting proxy metadata only from a trusted proxy.
         subject = hashlib.sha256(("registration-v1:" + str(peer)).encode()).hexdigest()
-        now = self.clock()
-        window = int(now // 3600)
-        with self.store.transaction() as c:
-            if not any(
-                "admin" in json.loads(row[0]) for row in c.execute("SELECT roles FROM actors WHERE active=1")
-            ):
+
+        def operation(c):
+            now = self.clock()
+            window = int(now // 3600)
+            if not c.execute("""SELECT 1 FROM actors, json_each(actors.roles)
+                WHERE actors.active=1 AND json_each.value='admin' LIMIT 1""").fetchone():
                 raise Conflict("the administrator must initialize this service before registration")
             c.execute("DELETE FROM registration_limits WHERE window<?", (window - 1,))
             for bucket, maximum in [
@@ -95,6 +103,8 @@ class Market:
             result["balance"] = 0
             result["currency"] = "credits"
             return result
+
+        return operation
 
     def info(self):
         return {
@@ -172,8 +182,6 @@ class Market:
                 "created_at",
             ],
         }[kind]
-        params = [kind[:-1] if kind != "policies" else "policy"]
-        clause = "kind=?"
         if task_state is not None:
             if kind != "tasks" or task_state not in {
                 "OPEN",
@@ -184,18 +192,17 @@ class Market:
                 *TERMINAL,
             }:
                 raise ValueError("invalid catalog task state")
-            clause += " AND json_extract(data,'$.state')=?"
-            params.append(task_state)
-        with self.store.read() as c:
-            total = c.execute("SELECT COUNT(*) FROM records WHERE " + clause, params).fetchone()[0]
-            rows = c.execute(
-                "SELECT data FROM records WHERE " + clause + " ORDER BY rowid DESC LIMIT ? OFFSET ?",
-                [*params, limit, offset],
-            )
-            items = [
-                {key: record[key] for key in fields if key in record}
-                for record in (json.loads(row[0]) for row in rows)
-            ]
+        snapshot = self.store.snapshot()
+        catalog = getattr(snapshot, kind)
+        records = reversed(catalog.values())
+        total = snapshot.summary_counts[kind]
+        if task_state is not None:
+            total = snapshot.task_state_counts.get(task_state, 0)
+            records = (record for record in records if record.get("state") == task_state)
+        items = [
+            {key: thaw(record[key]) for key in fields if key in record}
+            for record in islice(records, offset, offset + limit)
+        ]
         return {"items": items, "total": total, "limit": limit, "offset": offset}
 
     def bootstrap(self, name="Administrator", credential_sink=None):
@@ -222,14 +229,10 @@ class Market:
     def authenticate(self, key):
         if not key or len(key) > 512:
             raise Forbidden("invalid API key")
-        with self.store.read() as c:
-            r = c.execute(
-                "SELECT id,name,roles FROM actors WHERE key_hash=? AND active=1",
-                (hashlib.sha256(key.encode()).hexdigest(),),
-            ).fetchone()
+        r = self.store.snapshot().actors_by_key_hash.get(hashlib.sha256(key.encode()).hexdigest())
         if not r:
             raise Forbidden("invalid API key")
-        return {"id": r["id"], "name": r["name"], "roles": json.loads(r["roles"])}
+        return {"id": r["id"], "name": r["name"], "roles": list(r["roles"])}
 
     def _actor(self, c, aid, role=None):
         r = c.execute("SELECT id,name,roles FROM actors WHERE id=? AND active=1", (aid,)).fetchone()
@@ -241,16 +244,25 @@ class Market:
         return a
 
     def command(self, actor, action, payload=None, task_id=None, key=None):
+        return self.store.write(self._command(actor, action, payload, task_id, key))
+
+    async def command_async(self, actor, action, payload=None, task_id=None, key=None):
+        operation = self._command(actor, action, payload, task_id, key)
+        return await asyncio.wrap_future(self.store.submit(operation))
+
+    def _command(self, actor, action, payload, task_id, key):
         payload = payload or {}
         if key is not None and (len(key) > 128 or not key):
             raise ValueError("invalid idempotency key")
         action_key = action + (":" + task_id if task_id else "")
         digest = hashlib.sha256(canonical(payload).encode()).hexdigest()
-        with self.store.transaction() as c:
+        actor_id = actor["id"]
+
+        def operation(c):
             # Authentication can precede a concurrent deactivation. Recheck
             # both liveness and authoritative roles while holding the write lock.
             try:
-                actor = self._actor(c, actor["id"])
+                actor = self._actor(c, actor_id)
             except NotFound as exc:
                 raise Forbidden("account disabled or unavailable") from exc
             if key:
@@ -276,6 +288,8 @@ class Market:
                     (actor["id"], action_key, key, digest, canonical(stored)),
                 )
             return result
+
+        return operation
 
     def _emit(self, c, a, t, action, data=None):
         self.store.event(c, t["id"] if t else None, a["id"], action, data or {}, self.clock())
@@ -1416,7 +1430,7 @@ class Market:
         }
 
     def _view(self, a, t):
-        result = copy.deepcopy(t)
+        result = copy.deepcopy(t) if isinstance(t, dict) else thaw(t)
         result.pop("audit_seed", None)
         # Sample membership stays hidden until effort/report cannot be changed.
         if t["state"] not in {"REVIEW", "SETTLED", "NON_DELIVERY", "VERIFICATION_FAILED"}:
@@ -1460,24 +1474,24 @@ class Market:
         return result
 
     def query(self, a, kind, tid=None, agent_id=None):
+        if kind in {"actors", "agents", "policies", "tasks", "task"}:
+            snapshot = self.store.snapshot()
+            if kind == "actors":
+                require(a, "admin")
+                return [thaw(actor) for actor in snapshot.actors_by_id.values()]
+            if kind in {"agents", "policies"}:
+                return [thaw(record) for record in getattr(snapshot, kind).values()]
+            if kind == "tasks":
+                return [self._view(a, task) for task in snapshot.tasks.values()]
+            task = snapshot.tasks.get(tid)
+            if task is None:
+                raise NotFound("task not found")
+            return self._view(a, task)
+
         from .matching import rank_candidates
 
         with self.store.read() as c:
-            if kind == "actors":
-                require(a, "admin")
-                return [
-                    {
-                        "id": row["id"],
-                        "name": row["name"],
-                        "roles": json.loads(row["roles"]),
-                        "active": bool(row["active"]),
-                    }
-                    for row in c.execute("SELECT id,name,roles,active FROM actors")
-                ]
-            if kind in {"agents", "policies"}:
-                return self.store.all(c, "agent" if kind == "agents" else "policy")
-            if kind == "tasks":
-                return [self._view(a, t) for t in self.store.all(c, "task")]
+            c.execute("BEGIN")
             if kind == "wallet":
                 rows = c.execute(
                     "SELECT * FROM transfers WHERE source=? OR target=? ORDER BY at DESC LIMIT 200",
@@ -1558,8 +1572,6 @@ class Market:
                     ),
                 }
             t = self.store.get(c, "task", tid)
-            if kind == "task":
-                return self._view(a, t)
             if kind == "bids":
                 return (
                     t["bids"]

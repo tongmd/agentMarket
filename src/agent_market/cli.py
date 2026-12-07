@@ -41,6 +41,11 @@ def main():
     serve = sub.add_parser("serve", help="Run the API and web console.")
     serve.add_argument("--host", default="127.0.0.1")
     serve.add_argument("--port", type=int, default=8000)
+    serve.add_argument("--limit-concurrency", type=int, default=2048)
+    bench = sub.add_parser("bench-concurrency", help="Measure mixed concurrent HTTP traffic on a temporary database.")
+    bench.add_argument("--readers", type=int, default=64)
+    bench.add_argument("--writers", type=int, default=64)
+    bench.add_argument("--reads-per-reader", type=int, default=32)
     demo = sub.add_parser("demo", help="Create a fresh database with completed synthetic transactions.")
     demo.add_argument("--key-file", default="demo.keys.json")
     worker = sub.add_parser("sweep", help="Process due expiry and settlement actions.")
@@ -75,7 +80,16 @@ def main():
             import uvicorn
             from .api import create_app
 
-            uvicorn.run(create_app(args.db), host=args.host, port=args.port, access_log=False)
+            if args.limit_concurrency < 1:
+                raise ValueError("limit-concurrency must be positive")
+            uvicorn.run(
+                create_app(args.db), host=args.host, port=args.port, access_log=False,
+                limit_concurrency=args.limit_concurrency, backlog=2048, timeout_keep_alive=30,
+            )
+        elif args.command == "bench-concurrency":
+            from .benchmark import bench_concurrency
+
+            print(json.dumps(bench_concurrency(args.readers, args.writers, args.reads_per_reader), indent=2))
         elif args.command == "provision":
             from .provision import provision
 
