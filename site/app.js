@@ -15,14 +15,16 @@ const mobile = matchMedia("(max-width: 740px)");
 const compactNav = matchMedia("(max-width: 960px)");
 const nav = byId("site-nav");
 const menu = byId("menu-button");
+const connectTabs = [...document.querySelectorAll("[data-connect-tab]")];
 const copyButton = byId("copy-command");
+const copyFeedback = byId("copy-feedback");
 const marketValue = 100;
 const highEffort = { quality: 0.7, cost: 20 };
 const lowEffort = { quality: 0.4, cost: 5 };
 
-const copyStatus = {
-  en: { success: "Copied", failure: "Copy unavailable. Select the commands to copy them." },
-  zh: { success: "已复制", failure: "无法自动复制，请选中命令后复制。" },
+const copyLabels = {
+  en: { prompt: "Copy Prompt", shell: "Copy Shell", success: "Copied ✓", failure: "Copy unavailable. Select the text to copy it." },
+  zh: { prompt: "复制指令", shell: "复制命令", success: "已复制 ✓", failure: "无法自动复制，请选中内容后复制。" },
 };
 const messages = {
   en: {
@@ -38,6 +40,7 @@ const messages = {
 };
 
 let language = "en";
+let connectTab = "prompt";
 let copyTimer;
 let scrollScheduled = false;
 
@@ -158,6 +161,7 @@ function setLanguage(next, remember = false) {
   language = next === "zh" ? "zh" : "en";
   root.lang = language === "zh" ? "zh-CN" : "en";
   root.dataset.lang = language;
+  resetCopyFeedback();
   document.title = language === "zh"
     ? "Personal Agent Market · 个人智能体市场"
     : "Personal Agent Market — Verification-Coupled Procurement";
@@ -217,8 +221,26 @@ function syncContents() {
   paperContents.open = !mobile.matches;
 }
 
-async function copyCommands() {
-  const code = byId(`cli-${language}`);
+function resetCopyFeedback() {
+  clearTimeout(copyTimer);
+  copyButton.textContent = copyLabels[language][connectTab];
+  delete copyButton.dataset.copied;
+  copyFeedback.textContent = "";
+}
+
+function selectConnectTab(selectedTab) {
+  connectTab = selectedTab.dataset.connectTab;
+  for (const tab of connectTabs) {
+    const selected = tab === selectedTab;
+    tab.setAttribute("aria-selected", String(selected));
+    tab.tabIndex = selected ? 0 : -1;
+    byId(tab.getAttribute("aria-controls")).hidden = !selected;
+  }
+  resetCopyFeedback();
+}
+
+async function copyConnectText() {
+  const code = byId(`${connectTab}-${language}`);
   const text = code.textContent;
   let success = false;
   const selection = window.getSelection();
@@ -227,6 +249,7 @@ async function copyCommands() {
     await navigator.clipboard.writeText(text);
     success = true;
   } catch {
+    if (!code.getClientRects().length) return;
     const range = document.createRange();
     range.selectNodeContents(code);
     selection.removeAllRanges();
@@ -239,13 +262,13 @@ async function copyCommands() {
     if (success) selection.removeAllRanges();
   }
 
-  byId("copy-feedback").textContent = copyStatus[language][success ? "success" : "failure"];
+  if (!code.getClientRects().length) return;
+  const labels = copyLabels[language];
+  copyFeedback.textContent = labels[success ? "success" : "failure"];
+  if (success) copyButton.textContent = labels.success;
   copyButton.dataset.copied = String(success);
   clearTimeout(copyTimer);
-  copyTimer = setTimeout(() => {
-    delete copyButton.dataset.copied;
-    byId("copy-feedback").textContent = "";
-  }, 1800);
+  copyTimer = setTimeout(resetCopyFeedback, 1800);
 }
 
 for (const input of Object.values(inputs)) input.addEventListener("input", updateLab);
@@ -287,7 +310,24 @@ window.addEventListener("hashchange", () => {
 });
 
 byId("print-paper").addEventListener("click", () => window.print());
-copyButton.addEventListener("click", copyCommands);
+copyButton.addEventListener("click", copyConnectText);
+for (const [index, tab] of connectTabs.entries()) {
+  tab.addEventListener("click", () => selectConnectTab(tab));
+  tab.addEventListener("keydown", (event) => {
+    const last = connectTabs.length - 1;
+    const nextIndex = {
+      ArrowLeft: index === 0 ? last : index - 1,
+      ArrowRight: index === last ? 0 : index + 1,
+      Home: 0,
+      End: last,
+    }[event.key];
+    if (nextIndex === undefined) return;
+    event.preventDefault();
+    const next = connectTabs[nextIndex];
+    selectConnectTab(next);
+    next.focus();
+  });
+}
 
 syncContents();
 setLanguage(location.hash.match(/^#(en|zh)-/)?.[1] || readPreference() || "en");
