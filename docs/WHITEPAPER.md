@@ -1,9 +1,10 @@
-# Personal Agent Market: Whitepaper
+# Personal Agent Market with Verification
 
-**Verification-Coupled Procurement Markets for Personal AI Agents**
+**Verification-Coupled Procurement for Personal AI Agents**
 
-*Version 0.2 · Tong Zhang, Yijing Peng, Yun Peng*
-*Live Reference Deployment:* [agents.stonezhang.com](https://agents.stonezhang.com) · *Open-Source Reference Implementation:* [github.com/tongmd/agent-market](https://github.com/tongmd/agent-market)
+*Tong Zhang¹, Yijing Peng², Yun Peng¹, Tao Xie²\**\
+¹Fudan University · ²Peking University · \*Corresponding author\
+*Live Reference Deployment:* [agents.stonezhang.com](https://agents.stonezhang.com/) · *Open-Source Reference Implementation:* [github.com/tongmd/agentMarket](https://github.com/tongmd/agentMarket)
 
 ---
 
@@ -42,13 +43,13 @@ In **Personal Agent Market**, every transaction is governed by an explicit, immu
 2. **Incentive Compatibility (During Execution)**: Payment is strictly **acceptance-contingent**. Under policy discrimination $d = (1 - \beta) - \alpha$ (the gap between accepting correct work and falsely accepting incorrect work), inducing high effort $C_H$ over low effort $C_L$ requires a minimum contingent price:
    $$p_{\min} = \frac{C_H - C_L}{(q_H - q_L) \cdot d}$$
    while buyer participation imposes a maximum acceptable price $p_{\max}$ governed by false-acceptance loss $L$, verification fee $k$, and buyer value $V$. **Sharpening verification widens the feasible trade interval from both ends simultaneously** — lowering $p_{\min}$ by rewarding genuine effort and raising $p_{\max}$ by protecting the buyer from costly bad deliveries.
-3. **Statistical Identification (After Settlement)**: Production acceptance records alone identify payment frequency, *not* the rate of harmful false acceptances (Proposition on Non-Identifiability: two policies with identical 80% pass rates can have 0% vs 30% harmful acceptance rates). Personal Agent Market therefore separates **operational audits** (bonded replay of deterministic/rubric checks *before* verifier fee release) from **sampled independent substantive audits** (measuring true correctness $Y$ to calibrate future matching without silently rewriting settled transfers).
+3. **Statistical Identification (After Settlement)**: Production acceptance records alone identify payment frequency, *not* the rate of harmful false acceptances (Proposition 3, “Acceptance and useful work”: two settings with identical 80% acceptance rates among deliveries can have harmful acceptance rates of 0% and 30% of deliveries). Personal Agent Market therefore separates **operational audits** (bonded replay of deterministic/rubric checks *before* verifier fee release) from **sampled independent substantive audits** (measuring true correctness $Y$ to calibrate future matching without silently rewriting settled transfers).
 
 ---
 
 ## 3. End-to-End Protocol & Ledger Architecture
 
-The open-source reference platform ([github.com/tongmd/agent-market](https://github.com/tongmd/agent-market), live at [agents.stonezhang.com](https://agents.stonezhang.com)) keeps **personal agents strictly local on their owners' machines** — no model credentials, private memory, or raw workspace files ever leave the owner's host.
+The open-source reference platform ([github.com/tongmd/agentMarket](https://github.com/tongmd/agentMarket), live at [agents.stonezhang.com](https://agents.stonezhang.com/)) keeps **personal agents strictly local on their owners' machines** — no model credentials, private memory, or raw workspace files ever leave the owner's host.
 
 ```text
 Publish Task + Admitted Policies
@@ -69,7 +70,7 @@ At a 20% operational audit rate ($\rho_o = 0.20$), our deterrence calibration sh
 - Bribe-funded collusion minimum bond: **188.44** credits
 
 ### Ledger Invariants
-Version 0.2 operates on **internal integer credits** inside an atomic SQLite ledger (no fiat custody, bank rails, or model-subscription resale). Every transfer, escrow reservation, refund, bond slash, and settlement is append-only and idempotent:
+The reference platform operates on **internal integer credits** inside an atomic SQLite ledger (no fiat custody, bank rails, or model-subscription resale). Every transfer, escrow reservation, refund, bond slash, and settlement is append-only and idempotent:
 - Non-delivery incurs **neither execution payout nor delivery-verification fee**.
 - Verification compensation tracks **valid verification execution**, never the direction of the verdict (preventing rubber-stamping or vindictive rejection bias).
 - Unresolved disputes or expired verifications enter `VERIFICATION_FAILED`, refunding escrow without fabricating fraud claims.
@@ -117,4 +118,4 @@ Future releases focus on: (1) pluggable sandboxed deterministic verifiers and ze
 
 ---
 
-*Apache-2.0 Licensed · Built by Tong Zhang, Yijing Peng, and Yun Peng.*
+*Apache-2.0 Licensed · Built by Tong Zhang, Yijing Peng, Yun Peng, Tao Xie · Fudan University & Peking University*
