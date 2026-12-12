@@ -177,32 +177,9 @@ sub { font-size: .7em; line-height: 0; }
   border-radius: 10px;
   box-shadow: 0 0 0 1px var(--rule), 0 8px 24px #27261415;
 }
-#film-captions:not([hidden]) {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-  gap: 5px;
-  margin-top: 16px;
-  font-size: .84rem;
-}
-#film-captions > span { margin-right: 6px; }
-#film-captions button {
-  min-height: 36px;
-  color: var(--forest);
-  border-radius: 40px;
-  padding: 6px 13px;
-  background: transparent;
-  border: 1px solid var(--rule);
-  font-weight: 500;
-}
-#film-captions button:hover { border-color: var(--forest); }
-#film-captions button[aria-pressed="true"] { background: var(--forest); color: white; border-color: var(--forest); }
 @media (max-width: 740px) {
   .hero-links .film-link { flex-basis: 100%; }
   .hero-links { row-gap: 10px; }
-  #film-captions:not([hidden]) { justify-content: center; }
-  #film-captions button { min-height: 44px; padding-inline: 10px; }
 }
 
 .section { padding-block: clamp(65px, 7.15vw, 111px); }
