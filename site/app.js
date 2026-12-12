@@ -157,10 +157,26 @@ function readPreference() {
   }
 }
 
+function syncPresentationCaptions() {
+  const current = document.querySelector('#film video track[kind="subtitles"]');
+  if (!current || current.srclang === root.lang) return;
+
+  // Replace only the subtitle track so playback continues at the same position.
+  const replacement = document.createElement("track");
+  replacement.kind = "subtitles";
+  replacement.srclang = root.lang;
+  replacement.label = language === "zh" ? "中文" : "English";
+  replacement.src = language === "zh" ? "/film/chinese.vtt" : "/film/english.vtt";
+  replacement.default = true;
+  current.replaceWith(replacement);
+  replacement.track.mode = "showing";
+}
+
 function setLanguage(next, remember = false) {
   language = next === "zh" ? "zh" : "en";
   root.lang = language === "zh" ? "zh-CN" : "en";
   root.dataset.lang = language;
+  syncPresentationCaptions();
 
   resetCopyFeedback();
   document.title = language === "zh"
