@@ -157,22 +157,54 @@ function readPreference() {
   }
 }
 
-function syncPresentationCaptions() {
-  const current = document.querySelector('#film video track[kind="subtitles"]');
-  if (!current || current.srclang === root.lang) return;
+const presentation = document.querySelector("#film iframe.presentation-embed");
+let youtubePlayer;
+let captionLanguage;
 
-  // Replace only the subtitle track so playback continues at the same position.
-  const replacement = document.createElement("track");
-  replacement.kind = "subtitles";
-  replacement.srclang = root.lang;
-  replacement.label = language === "zh" ? "中文" : "English";
-  replacement.src = language === "zh" ? "/film/chinese.vtt" : "/film/english.vtt";
-  replacement.default = true;
-  current.replaceWith(replacement);
-  replacement.track.mode = "showing";
+function applyCaptionTrack() {
+  if (!youtubePlayer?.setOption) return;
+  youtubePlayer.setOption("captions", "track", { languageCode: captionLanguage });
+}
+
+function syncPresentationCaptions() {
+  const next = language === "zh" ? "zh-Hans" : "en";
+  if (!presentation || next === captionLanguage) return;
+  captionLanguage = next;
+  if (youtubePlayer) {
+    applyCaptionTrack();
+    return;
+  }
+  // Before the API is ready, let YouTube start with the selected language.
+  const url = new URL(presentation.src);
+  url.searchParams.set("origin", location.origin);
+  url.searchParams.set("cc_lang_pref", next);
+  url.searchParams.set("hl", language === "zh" ? "zh-CN" : "en");
+  if (presentation.src !== url.href) presentation.src = url.href;
+}
+
+function connectPresentation() {
+  if (!presentation) return;
+  window.onYouTubeIframeAPIReady = () => {
+    new YT.Player(presentation, {
+      events: {
+        onReady(event) {
+          youtubePlayer = event.target;
+          applyCaptionTrack();
+        },
+        onApiChange: applyCaptionTrack,
+      },
+    });
+  };
+  const script = document.createElement("script");
+  script.src = "https://www.youtube.com/iframe_api";
+  script.async = true;
+  document.head.appendChild(script);
 }
 
 function setLanguage(next, remember = false) {
+  // A previous whitepaper link may still be in the URL after scrolling back to the talk.
+  const bounds = presentation?.getBoundingClientRect();
+  const watching = bounds && bounds.top < innerHeight && bounds.bottom > 0;
   language = next === "zh" ? "zh" : "en";
   root.lang = language === "zh" ? "zh-CN" : "en";
   root.dataset.lang = language;
@@ -198,7 +230,7 @@ function setLanguage(next, remember = false) {
   const anchor = paperId && byId(`${language}-${paperId}`);
   if (anchor && location.hash !== `#${anchor.id}`) {
     history.replaceState(null, "", `#${anchor.id}`);
-    anchor.scrollIntoView({ behavior: "instant" });
+    if (!watching) anchor.scrollIntoView({ behavior: "instant" });
   }
 
   if (remember) {
@@ -347,3 +379,4 @@ for (const [index, tab] of connectTabs.entries()) {
 
 syncContents();
 setLanguage(location.hash.match(/^#(en|zh)-/)?.[1] || readPreference() || "en");
+connectPresentation();

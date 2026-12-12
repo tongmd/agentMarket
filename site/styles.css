@@ -168,14 +168,22 @@ sub { font-size: .7em; line-height: 0; }
 .film .section-head { margin-bottom: 24px; }
 .film h2 { font-size: clamp(2.1rem, 3.65vw, 3.5rem); text-wrap: balance; line-height: 1.05; }
 .film h2 .zh { line-height: 1.23; }
-.film video {
+/* Shared 16:9 YouTube presentation embed for IW, GEB-Bench, LiveUIBench, and PAM */
+.presentation-embed {
   display: block;
   width: 100%;
-  height: auto;
+  height: 100%;
   aspect-ratio: 16 / 9;
-  background: var(--ink);
+  border: 0;
+  background: #111317;
+}
+
+/* Personal Agent Market: iframe sits directly inside #film.film .wrap without a stage wrapper */
+#film.film .presentation-embed {
+  height: auto;
+  background: var(--ink, #14181f);
   border-radius: 10px;
-  box-shadow: 0 0 0 1px var(--rule), 0 8px 24px #27261415;
+  box-shadow: 0 0 0 1px var(--rule, #dfd9cc), 0 8px 24px #27261415;
 }
 @media (max-width: 740px) {
   .hero-links .film-link { flex-basis: 100%; }

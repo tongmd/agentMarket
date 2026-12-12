@@ -14,24 +14,19 @@ body {
   background: #000;
 }
 
-video {
+iframe,
+.presentation-embed {
   display: block;
   width: 100%;
   height: 100%;
-  object-fit: contain;
-  background: #000;
   border: 0;
+  background: #000;
   outline: none;
 }
 
-video::cue {
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
-  color: #fff;
-  background: rgba(0, 0, 0, 0.72);
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+iframe:focus-visible,
+.presentation-embed:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -2px;
 }
-</style></head><body><video data-author-film controls playsinline autoplay preload="metadata" width="1920" height="1080" poster="/film/poster.jpg"
-        aria-label="Personal Agent Market with Verification" src="/film/personal-agent-market.mp4">
-        <track kind="subtitles" label="English" src="/film/english.vtt" srclang="en" default>
-        <a href="/film/personal-agent-market.mp4">Personal Agent Market with Verification</a>
-      </video></body></html>
+</style></head><body><iframe class="presentation-embed" title="Personal Agent Market with Verification" loading="eager" src="https://www.youtube-nocookie.com/embed/hOHXg02qAUU?playsinline=1&amp;cc_load_policy=1&amp;cc_lang_pref=en&amp;rel=0&amp;hl=en&amp;autoplay=1" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen" allowfullscreen></iframe></body></html>
