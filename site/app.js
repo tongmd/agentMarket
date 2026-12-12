@@ -157,37 +157,11 @@ function readPreference() {
   }
 }
 
-// Keep the native player menu and the two language shortcuts in sync.
-const film = byId("film").querySelector("video");
-const filmCaptions = byId("film-captions");
-const captionButtons = [...filmCaptions.querySelectorAll("[data-cc]")];
-function syncCaptionButtons() {
-  const active = Array.from(film.textTracks).find(track => track.mode === "showing");
-  for (const button of captionButtons) {
-    button.setAttribute("aria-pressed", String(button.dataset.cc === (active?.language || "off")));
-  }
-}
-
-function selectCaptions(code) {
-  for (const track of film.textTracks) {
-    track.mode = track.language === code ? "showing" : "disabled";
-  }
-  syncCaptionButtons();
-}
-
-if (film.textTracks?.length) {
-  filmCaptions.hidden = false;
-  for (const button of captionButtons) {
-    button.addEventListener("click", () => selectCaptions(button.dataset.cc));
-  }
-  film.textTracks.addEventListener("change", syncCaptionButtons);
-}
-
 function setLanguage(next, remember = false) {
   language = next === "zh" ? "zh" : "en";
   root.lang = language === "zh" ? "zh-CN" : "en";
   root.dataset.lang = language;
-  if (film.textTracks?.length) selectCaptions(language === "zh" ? "zh-Hans" : "en");
+
   resetCopyFeedback();
   document.title = language === "zh"
     ? "Personal Agent Market with Verification · 个人智能体市场"
