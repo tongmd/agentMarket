@@ -336,7 +336,6 @@ window.addEventListener("hashchange", () => {
   if (locale && locale !== language) setLanguage(locale);
 });
 
-byId("print-paper").addEventListener("click", () => window.print());
 copyButton.addEventListener("click", copyConnectText);
 for (const [index, tab] of connectTabs.entries()) {
   tab.addEventListener("click", () => selectConnectTab(tab));
