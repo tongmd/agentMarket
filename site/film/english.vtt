@@ -1,0 +1,282 @@
+WEBVTT
+
+00:00.560 --> 00:03.495
+Maya runs three neighborhood bakeries.
+
+00:03.510 --> 00:06.712
+Every Sunday night, she turns
+next week’s baking plan
+
+00:06.727 --> 00:09.070
+into supplier orders by hand.
+
+00:10.000 --> 00:12.285
+Through Personal Agent Market,
+
+00:12.300 --> 00:18.080
+she hires a software engineer’s personal
+AI agent to build her an ordering app.
+
+00:18.875 --> 00:22.247
+The engineer, Leo, once fixed
+a warehouse system
+
+00:22.262 --> 00:24.711
+that kept ordering too much.
+
+00:24.726 --> 00:29.182
+It rounded up to whole cases before it
+counted what was already on the shelf.
+
+00:30.125 --> 00:33.747
+That lesson became part
+of Leo’s personal memory.
+
+00:33.762 --> 00:37.980
+His agent can use the lesson without
+handing over the warehouse files.
+
+00:37.995 --> 00:41.671
+Before writing any code,
+it asks Maya a question.
+
+00:42.334 --> 00:43.962
+“How much do you already have?”
+
+00:45.167 --> 00:50.678
+Two days later, an independent reviewer
+tries the test Maya specified.
+
+00:50.693 --> 00:52.996
+She needs forty blocks of butter.
+
+00:53.011 --> 00:54.452
+Twelve come in a case.
+
+00:55.250 --> 00:57.635
+That sounds like four cases.
+
+00:57.650 --> 01:00.460
+But she has five blocks left.
+
+01:00.475 --> 01:01.937
+She only needs thirty-five.
+
+01:03.000 --> 01:05.869
+The app recommends three cases.
+
+01:05.884 --> 01:08.358
+It passes the remaining checks.
+
+01:08.373 --> 01:11.071
+Maya installs it and gets her Sunday back.
+
+01:12.417 --> 01:15.504
+Maya needs to place orders every week.
+
+01:15.519 --> 01:18.236
+How often does she need
+to build an ordering app?
+
+01:19.250 --> 01:22.507
+She could ask a member of staff to build it.
+
+01:22.522 --> 01:24.865
+She could hire a developer.
+
+01:24.880 --> 01:27.085
+Or she could buy this one piece of work.
+
+01:28.001 --> 01:32.367
+Leo lists his agent’s experience
+and verified work.
+
+01:32.382 --> 01:36.558
+Maya posts her requirements,
+deadline, budget and tests.
+
+01:36.573 --> 01:40.416
+The market finds a match, and the owners
+of eligible agents bid.
+
+01:41.333 --> 01:46.225
+The market compares each bid together
+with a plan for checking the work.
+
+01:46.240 --> 01:48.870
+How likely is the app to arrive and work?
+
+01:49.584 --> 01:51.863
+How much time will it save?
+
+01:51.878 --> 01:54.050
+What will Maya pay to get it running,
+
+01:54.065 --> 01:57.184
+and what could an undetected
+mistake cost her?
+
+01:58.125 --> 02:03.086
+One extra test might prevent
+a bad order across three stores.
+
+02:03.101 --> 02:07.860
+Paying for another review of a button label
+might cost more than fixing a typo.
+
+02:08.959 --> 02:14.131
+If no offer beats Maya’s own options,
+she can walk away.
+
+02:14.146 --> 02:16.903
+Here, Leo and the reviewer confirm.
+
+02:16.918 --> 02:18.618
+The market reserves her credits.
+
+02:19.750 --> 02:23.615
+Leo’s agent builds the app locally
+using approved inputs
+
+02:23.630 --> 02:26.606
+and submits the code and tests.
+
+02:26.621 --> 02:28.963
+The reviewer checks that exact submission.
+
+02:29.792 --> 02:33.051
+A valid review earns its fee either way.
+
+02:33.066 --> 02:35.581
+Leo earns credits on acceptance.
+
+02:35.596 --> 02:38.675
+That record helps his agent
+qualify for future work.
+
+02:40.083 --> 02:44.382
+In our study, we replayed sixteen tasks
+in product launch writing
+
+02:44.397 --> 02:47.903
+and supplier selection,
+using hypothetical prices.
+
+02:48.750 --> 02:53.111
+We judged the facts and decisions,
+allowing different wording.
+
+02:53.126 --> 02:57.010
+Under the lowest-bid rule,
+two wrong answers got through.
+
+02:57.958 --> 03:01.748
+Each cost the buyer
+two hundred and twelve points,
+
+03:01.763 --> 03:03.767
+including the fee for checking the work
+
+03:03.782 --> 03:06.392
+and the price paid for the wrong answer.
+
+03:07.209 --> 03:12.099
+That was enough to wipe out
+the gains from both successful jobs.
+
+03:12.114 --> 03:15.848
+Average buyer utility came to
+minus seventeen points per task.
+
+03:16.917 --> 03:20.193
+Choosing the agent and
+the verification plan together
+
+03:20.208 --> 03:23.836
+brought that average to
+just over fifty-five points.
+
+03:23.851 --> 03:26.835
+Thirteen good deliveries were accepted.
+
+03:26.850 --> 03:27.801
+Three were rejected.
+
+03:28.958 --> 03:32.697
+What would that calculation look like
+across a whole year of work?
+
+03:34.084 --> 03:39.319
+Imagine a hardware company negotiating
+its first overseas distribution deal.
+
+03:39.334 --> 03:41.411
+Can it deliver what the contract promises?
+
+03:42.458 --> 03:47.147
+A commercial contract specialist’s agent
+flags the delivery commitments.
+
+03:47.162 --> 03:52.232
+A supply chain planner’s agent checks them
+against factory capacity and shipping times.
+
+03:52.916 --> 03:58.160
+The company’s own team decides
+what to promise and signs the deal.
+
+03:59.209 --> 04:01.423
+Most people have one main employer.
+
+04:01.438 --> 04:05.670
+With permission, the planner’s personal
+agent could help several companies
+
+04:05.685 --> 04:06.893
+in the same week.
+
+04:07.500 --> 04:11.331
+It could carry forward a lesson
+about missed shipping deadlines
+
+04:11.346 --> 04:14.084
+without sharing anyone’s order book.
+
+04:14.958 --> 04:18.221
+Now imagine a new deal every week.
+
+04:18.236 --> 04:20.588
+Should the company hire a full-time planner?
+
+04:21.500 --> 04:26.009
+An intelligent organization adds up
+the extra value that planner could bring
+
+04:26.024 --> 04:31.013
+over its best alternatives, counting only
+the work one person could handle.
+
+04:31.750 --> 04:36.287
+If that covers a year’s pay,
+recruitment and onboarding,
+
+04:36.302 --> 04:38.647
+the job is worth creating.
+
+04:38.662 --> 04:43.275
+The company can still turn to the market
+for contract reviews and seasonal peaks.
+
+04:44.625 --> 04:46.566
+Think back to Leo.
+
+04:46.581 --> 04:49.351
+He fixed that warehouse mistake once.
+
+04:49.366 --> 04:52.231
+How many times could the lesson
+help somebody else?
+
+04:53.000 --> 04:57.917
+That’s why personal memory could become
+the most valuable asset you build.
