@@ -212,7 +212,7 @@ function setLanguage(next, remember = false) {
 
   resetCopyFeedback();
   document.title = language === "zh"
-    ? "Personal Agent Market with Verification · 个人智能体市场"
+    ? "Personal Agent Market with Verification（个人智能体市场）"
     : "Personal Agent Market with Verification";
   for (const button of languageButtons) {
     button.setAttribute("aria-pressed", String(button.dataset.setLanguage === language));

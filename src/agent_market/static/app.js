@@ -253,7 +253,7 @@
       $("connection-panel").hidden = true;
       $("disconnect").hidden = false;
       $("connection-status").textContent =
-        `${state.actor.name} · ${(state.actor.roles || []).join(", ")}`;
+        `${state.actor.name}, ${(state.actor.roles || []).join(", ")}`;
       renderNavigation();
       await refresh();
     } catch (error) {
@@ -678,7 +678,7 @@
             append(
               el("article", "event"),
               el("h3", "", pretty(event.action)),
-              el("p", "", `${date(event.at)} · ${event.actor_id || "System"}`),
+              el("p", "", `${date(event.at)}, ${event.actor_id || "System"}`),
               detailJSON("Event details", event.data || event),
             ),
           ),
@@ -1331,7 +1331,7 @@
         type: "checkboxes",
         options: state.policies.map((p) => ({
           value: p.id,
-          label: `${p.name} · ${p.fee} credit fee`,
+          label: `${p.name}, ${p.fee} credit fee`,
         })),
         required: true,
       },
@@ -1506,7 +1506,7 @@
           type: "select",
           options: own.map((a) => ({
             value: a.id,
-            label: `${a.name} · ${a.configuration}`,
+            label: `${a.name}, ${a.configuration}`,
           })),
           required: true,
         },
@@ -1822,7 +1822,7 @@
             .filter((a) => a.active !== false)
             .map((a) => ({
               value: a.id,
-              label: `${a.name} · ${a.id}`,
+              label: `${a.name}, ${a.id}`,
             })),
           required: true,
         },
@@ -1886,7 +1886,7 @@
           type: "select",
           options: state.actors
             .filter((a) => a.active !== false && a.roles.includes("auditor"))
-            .map((a) => ({ value: a.id, label: `${a.name} · ${a.id}` })),
+            .map((a) => ({ value: a.id, label: `${a.name}, ${a.id}` })),
           required: true,
         },
         textField("reason", "Reason for assignment", "", { type: "textarea" }),
@@ -1924,7 +1924,7 @@
               type: "select",
               options: state.actors
                 .filter((a) => a.active !== false)
-                .map((a) => ({ value: a.id, label: `${a.name} · ${a.id}` })),
+                .map((a) => ({ value: a.id, label: `${a.name}, ${a.id}` })),
               required: true,
             },
           ]
@@ -1951,7 +1951,7 @@
           type: "select",
           options: state.actors
             .filter((a) => a.active !== false && a.id !== state.actor.id)
-            .map((a) => ({ value: a.id, label: `${a.name} · ${a.id}` })),
+            .map((a) => ({ value: a.id, label: `${a.name}, ${a.id}` })),
           required: true,
         },
         textField("reason", "Reason for deactivation", "", {
