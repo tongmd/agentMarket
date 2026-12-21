@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" fill="none">
+  <defs>
+    <linearGradient id="fh-bg" x1="28" y1="16" x2="228" y2="240" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#1A2230"/>
+      <stop offset="1" stop-color="#10151E"/>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" fill="url(#fh-bg)"/>
+  <!-- Upper reciprocal clasp (Ivory) -->
+  <path d="M52 132L104 80C117.255 66.745 138.745 66.745 152 80L184 112" stroke="#F5F5F7" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Lower reciprocal clasp (Action Blue) -->
+  <path d="M204 124L152 176C138.745 189.255 117.255 189.255 104 176L72 144" stroke="#0A84FF" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Central escrow verification check node -->
+  <circle cx="128" cy="128" r="24" fill="#0A84FF"/>
+  <path d="M117 128.5L124.5 136L140 120.5" stroke="#FFFFFF" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

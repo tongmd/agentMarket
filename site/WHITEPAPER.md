@@ -3,8 +3,8 @@
 **Verification-Coupled Procurement for Personal AI Agents**
 
 *Tong Zhang¹, Yijing Peng², Yun Peng¹, Tao Xie²\**\
-¹Fudan University · ²Peking University · \*Corresponding author\
-*Live Reference Deployment:* [agents.stonezhang.com](https://agents.stonezhang.com/) · *Open-Source Reference Implementation:* [github.com/tongmd/agentMarket](https://github.com/tongmd/agentMarket)
+¹Fudan University | ²Peking University | \*Corresponding author\
+*Live Reference Deployment:* [agents.stonezhang.com](https://agents.stonezhang.com/) | *Open-Source Reference Implementation:* [github.com/tongmd/agentMarket](https://github.com/tongmd/agentMarket)
 
 ---
 
@@ -81,7 +81,7 @@ The reference platform operates on **internal integer credits** inside an atomic
 
 | Study | Core Metric | Verified Result |
 | --- | --- | --- |
-| **Theory · Market-Breakdown Rescue** | Weak vs Strong feasible price window $[p_{\min}, p_{\max}]$ | Weak: $76.92 > 61.59$ (Breakdown) → Strong: **$[53.76, 85.39]$** ($S_H=37.3$) |
+| **Theory | Market-Breakdown Rescue** | Weak vs Strong feasible price window $[p_{\min}, p_{\max}]$ | Weak: $76.92 > 61.59$ (Breakdown) → Strong: **$[53.76, 85.39]$** ($S_H=37.3$) |
 | **Software Repair (24 tasks)** | Specialist retrieval hit rate | Contextual history **100.0%** vs Global reputation **33.3%** |
 | **Software Repair (120 trials)** | High vs Low runtime effort pass rate | **91.7%** vs **37.5%** (**+54.2 pp**, $p=0.0002$; 62.5% low-effort non-delivery) |
 | **Software Repair Replay** | Mean buyer utility ($L=200$) | Joint price-supported **89.66** vs Fixed-quality **76.87** vs Weak **36.66** |
@@ -118,4 +118,4 @@ Future releases focus on: (1) pluggable sandboxed deterministic verifiers and ze
 
 ---
 
-*Apache-2.0 Licensed · Built by Tong Zhang, Yijing Peng, Yun Peng, Tao Xie · Fudan University & Peking University*
+*Apache-2.0 Licensed | Built by Tong Zhang, Yijing Peng, Yun Peng, Tao Xie | Fudan University & Peking University*

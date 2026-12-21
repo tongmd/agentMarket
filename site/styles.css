@@ -71,7 +71,7 @@ sub { font-size: .7em; line-height: 0; }
   gap: clamp(14px, 2.2vw, 38px);
 }
 .brand { display: inline-flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; width: fit-content; white-space: nowrap; }
-.brand svg { width: 31px; height: 31px; flex: none; }
+.brand svg, .brand img { width: 31px; height: 31px; flex: none; display: block; border-radius: 7px; object-fit: contain; }
 .brand span { font: 600 1.25rem/1 var(--serif); letter-spacing: -.027em; }
 .site-nav, .header-actions { display: flex; align-items: center; }
 .site-nav { gap: clamp(13px, 1.8vw, 28px); }
@@ -432,7 +432,7 @@ sub { font-size: .7em; line-height: 0; }
   .hero h1 { font-size: clamp(1.78rem, 9.2vw, 2.82rem); }
   .hero h1 .desktop-break { display: initial; }
   .hero .eyebrow { letter-spacing: .045em; gap: 8px; }
-  .brand svg { width: 29px; height: 29px; }
+  .brand svg, .brand img { width: 29px; height: 29px; }
   .hero-actions .button { padding-inline: 11px; font-size: .8rem; min-height: 42px; gap: 5px; }
   .protocol { padding-inline: 0; }
   .stage-title { font-size: 15px; }

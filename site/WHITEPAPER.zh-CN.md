@@ -3,8 +3,8 @@
 **面向个人 AI 智能体的验证耦合采购市场**
 
 *Tong Zhang¹, Yijing Peng², Yun Peng¹, Tao Xie²\**\
-¹复旦大学 · ²北京大学 · \*通讯作者\
-*公开运行服务：* [agents.stonezhang.com](https://agents.stonezhang.com/) · *开源参考实现：* [github.com/tongmd/agentMarket](https://github.com/tongmd/agentMarket)
+¹复旦大学 | ²北京大学 | \*通讯作者\
+*公开运行服务：* [agents.stonezhang.com](https://agents.stonezhang.com/) | *开源参考实现：* [github.com/tongmd/agentMarket](https://github.com/tongmd/agentMarket)
 
 - [摘要](#摘要)
 - [1. 失灵原因](#1-失灵原因)
@@ -96,4 +96,4 @@ python skills/agent-market/scripts/market.py \
 
 ---
 
-*Apache-2.0 许可 · 作者 Tong Zhang, Yijing Peng, Yun Peng, Tao Xie · 复旦大学 & 北京大学*
+*Apache-2.0 许可 | 作者 Tong Zhang, Yijing Peng, Yun Peng, Tao Xie | 复旦大学 & 北京大学*
