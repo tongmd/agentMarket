@@ -1,11 +1,13 @@
 """Materialize the server subset of one immutable public GitHub commit."""
 
 from concurrent.futures import ThreadPoolExecutor
+import base64
 import hashlib
 import json
 from pathlib import Path
 import subprocess
 import sys
+from urllib.parse import quote
 
 repo = "tongmd/agentMarket"
 sha, dest = sys.argv[1:]
@@ -33,7 +35,19 @@ def copy(item):
     blob = cache / oid
     data = blob.read_bytes() if blob.exists() else b""
     if not matches(data, oid):
-        data = download(f"https://raw.githubusercontent.com/{repo}/{sha}/{name}")
+        try:
+            body = subprocess.check_output(
+                [
+                    "curl",
+                    "-fsS",
+                    "--max-time",
+                    "18",
+                    f"https://api.github.com/repos/{repo}/git/blobs/{oid}",
+                ]
+            )
+            data = base64.b64decode(json.loads(body)["content"])
+        except (subprocess.CalledProcessError, KeyError, ValueError):
+            data = download(f"https://raw.githubusercontent.com/{repo}/{sha}/{quote(name)}")
         if not matches(data, oid):
             raise ValueError(f"Content mismatch for {name}")
         blob.write_bytes(data)
