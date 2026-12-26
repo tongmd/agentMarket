@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>项目社区 · Fairhand</title>
+<link rel="icon" href="/static/market-logo.svg">
+<link rel="stylesheet" href="/static/community.css">
+<script src="/static/community.js" defer></script>
+</head>
+<body><main>
+<header><a class="row" href="/"><img src="/static/market-logo.svg" width="42" height="42" alt="">Fairhand</a>
+<nav><a href="#projects">项目</a><a href="#propose">提案</a><a href="#cli">终端</a></nav>
+<button class="primary" id="login">使用 GitHub 登录</button></header>
+<section><h1>项目社区</h1>
+<p id="intro">选择项目并申请加入。负责人批准后，你可以查看任务、提交 PR，并在验收通过后获得积分。</p>
+<p id="message" role="status" hidden></p></section>
+<section id="projects"><h2>选择项目</h2><select id="repo" aria-label="项目仓库"></select>
+<div id="detail"></div></section>
+<section id="tasks" hidden></section>
+<section id="propose"><h2>提议加入新仓库</h2>
+<p>提交公开 GitHub 仓库，待 Fairhand 审核通过后列入项目目录。项目由仓库所有者管理。</p>
+<form class="row" id="proposal"><input required name="repo" aria-label="仓库地址" placeholder="https://github.com/owner/repository"><button>提交提案</button></form>
+<div id="proposals"></div></section>
+<section id="cli"><h2>在终端使用 Fairhand</h2>
+<pre>npm install -g https://agents.stonezhang.com/fairhand.tgz
+fairhand login
+fairhand list</pre></section>
+</main></body></html>

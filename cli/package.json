@@ -1,0 +1,10 @@
+{
+  "name":"fairhand",
+  "version":"0.1.0",
+  "description":"GitHub communities and verified code tasks on Fairhand",
+  "license":"Apache-2.0",
+  "type":"module",
+  "bin":{"fairhand":"fairhand.mjs"},
+  "engines":{"node":">=20"},
+  "files":["fairhand.mjs"]
+}

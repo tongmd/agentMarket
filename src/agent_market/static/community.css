@@ -1,0 +1,476 @@
+/* Fairhand GitHub 社区页样式
+ * 遵循 Wutongshan DESIGN.md：纯白画布、无边框柔和色块、系统原生无衬线、单一交互蓝、胶囊按钮、水平细线。
+ * 覆盖：body main header section h1 h2 article nav p button select input textarea a code small pre [hidden] .primary .row .muted
+ */
+
+:root {
+  --canvas: #ffffff;
+  --surface-soft: #f5f5f7;
+  --surface-hover: #efeff4;
+  --surface-nested-hover: #e8e8ed;
+  --ink: #1d1d1f;
+  --ink-secondary: #515154;
+  --ink-tertiary: #86868b;
+  --primary: #0066cc;
+  --primary-hover: #0071e3;
+  --primary-soft: rgba(0, 102, 204, 0.14);
+  --on-primary: #ffffff;
+  --hairline: rgba(0, 0, 0, 0.08);
+  --hairline-input: rgba(0, 0, 0, 0.1);
+  --radius-sm: 12px;
+  --radius-md: 16px;
+  --radius-lg: 20px;
+  --radius-xl: 22px;
+  --radius-pill: 9999px;
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+  --font-mono: "SF Mono", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  background: var(--canvas);
+  color: var(--ink);
+}
+
+[hidden] {
+  display: none !important;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--canvas);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.72;
+  letter-spacing: -0.005em;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+main {
+  width: 100%;
+  max-width: 1060px;
+  margin: 0 auto;
+  padding: 40px 24px 88px;
+  display: flex;
+  flex-direction: column;
+  gap: 36px;
+}
+
+/* 顶部页眉与分区页眉 */
+header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 24px;
+}
+
+main > header {
+  padding-bottom: 24px;
+  border-bottom: 1px solid var(--hairline);
+}
+
+header img {
+  display: block;
+  flex: 0 0 auto;
+  border-radius: 10.5px;
+}
+
+nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 区块保持纯白画布，仅用留白与水平细线分隔 */
+section {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+
+main > section + section {
+  padding-top: 32px;
+  border-top: 1px solid var(--hairline);
+}
+
+/* 卡片使用无边框柔和色块，零阴影 */
+article {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 24px 28px;
+  background: var(--surface-soft);
+  border: none;
+  border-radius: var(--radius-lg);
+}
+
+h1,
+h2 {
+  margin: 0;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+h1 {
+  font-size: clamp(30px, 4vw, 44px);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+}
+
+h2 {
+  font-size: clamp(22px, 2.4vw, 28px);
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+}
+
+p {
+  margin: 0;
+  max-width: 720px;
+  color: var(--ink-secondary);
+  font-size: 16px;
+  line-height: 1.72;
+  overflow-wrap: anywhere;
+}
+
+small,
+.muted {
+  color: var(--ink-tertiary);
+}
+
+small {
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.row > input,
+.row > select {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.row > textarea {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+.row > button,
+.row > a.primary {
+  flex: 0 0 auto;
+}
+
+/* 链接：默认无下划线，悬停显示微弱下划线 */
+a {
+  color: var(--primary);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+  transition: color 0.15s ease;
+}
+
+a:hover {
+  color: var(--primary-hover);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+nav a {
+  display: inline-flex;
+  align-items: center;
+  padding: 8px 14px;
+  border-radius: var(--radius-pill);
+  color: var(--ink-secondary);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+nav a:hover {
+  background: var(--surface-soft);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+nav a[aria-current="page"] {
+  background: rgba(0, 102, 204, 0.08);
+  color: var(--primary);
+  font-weight: 600;
+}
+
+/* 胶囊形按钮 */
+button,
+a.primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 10px 20px;
+  border: none;
+  border-radius: var(--radius-pill);
+  font-family: inherit;
+  font-size: 14.5px;
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+}
+
+button {
+  background: var(--surface-soft);
+  color: var(--ink);
+}
+
+button:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+
+article button:not(.primary) {
+  background: var(--canvas);
+  color: var(--ink);
+}
+
+article button:not(.primary):hover:not(:disabled) {
+  background: var(--surface-nested-hover);
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.primary,
+button.primary,
+a.primary,
+article button.primary {
+  background: var(--primary);
+  color: var(--on-primary);
+  border: none;
+  border-radius: var(--radius-pill);
+  text-decoration: none;
+}
+
+.primary:hover:not(:disabled),
+button.primary:hover:not(:disabled),
+a.primary:hover,
+article button.primary:hover:not(:disabled) {
+  background: var(--primary-hover);
+  color: var(--on-primary);
+  text-decoration: none;
+}
+
+/* 表单控件 */
+select,
+input,
+textarea {
+  width: 100%;
+  max-width: 100%;
+  min-height: 42px;
+  padding: 10px 14px;
+  background: var(--surface-soft);
+  color: var(--ink);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  font-family: inherit;
+  font-size: 15px;
+  line-height: 1.5;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+
+select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 38px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8' fill='none'%3E%3Cpath d='M1 1.5L6 6.5L11 1.5' stroke='%23515154' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 14px center;
+  background-size: 12px 8px;
+  cursor: pointer;
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+  width: auto;
+  min-height: auto;
+  padding: 0;
+  accent-color: var(--primary);
+}
+
+textarea {
+  min-height: 112px;
+  line-height: 1.65;
+  resize: vertical;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--ink-tertiary);
+}
+
+/* 柔和色块内的表单控件切换为白底细边，保证清晰层次 */
+article select,
+article input:not([type="checkbox"]):not([type="radio"]),
+article textarea {
+  background-color: var(--canvas);
+  border-color: var(--hairline-input);
+}
+
+select:focus,
+input:focus,
+textarea:focus {
+  outline: none;
+  border-color: var(--primary);
+  background-color: var(--canvas);
+  box-shadow: 0 0 0 4px var(--primary-soft);
+}
+
+a:focus-visible,
+button:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* 等宽字体仅用于真实代码、PR 与标识符 */
+code,
+pre {
+  font-family: var(--font-mono);
+}
+
+code {
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--surface-soft);
+  color: var(--ink);
+  font-size: 0.88em;
+  overflow-wrap: anywhere;
+}
+
+article code {
+  background: rgba(0, 0, 0, 0.06);
+}
+
+pre {
+  margin: 0;
+  padding: 18px 20px;
+  border: none;
+  border-radius: var(--radius-md);
+  background: var(--surface-soft);
+  color: var(--ink);
+  font-size: 13.5px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+  overflow-x: hidden;
+}
+
+article pre {
+  background: var(--canvas);
+}
+
+pre code {
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  font-size: inherit;
+}
+
+@media (min-width: 900px) {
+  main {
+    padding: 56px 32px 96px;
+    gap: 44px;
+  }
+
+  article {
+    padding: 28px 32px;
+    border-radius: var(--radius-xl);
+  }
+}
+
+@media (max-width: 640px) {
+  main {
+    padding: 24px 20px 64px;
+    gap: 28px;
+  }
+
+  main > header {
+    padding-bottom: 20px;
+    align-items: flex-start;
+  }
+
+  main > section + section {
+    padding-top: 24px;
+  }
+
+  article {
+    padding: 20px;
+    border-radius: 18px;
+  }
+
+  .row {
+    gap: 10px;
+  }
+
+  .row > input,
+  .row > select,
+  .row > textarea {
+    flex: 1 1 100%;
+  }
+
+  .row > button,
+  .row > a.primary {
+    flex: 1 1 auto;
+  }
+
+  button,
+  a.primary,
+  select,
+  input:not([type="checkbox"]):not([type="radio"]) {
+    min-height: 44px;
+  }
+
+  select,
+  input:not([type="checkbox"]):not([type="radio"]),
+  textarea {
+    font-size: 16px;
+  }
+
+  pre {
+    padding: 14px 16px;
+    border-radius: 14px;
+    font-size: 12.5px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -86,6 +86,8 @@ def create_app(db_path: str | None = None, *, market: Market | None = None) -> F
         lifespan=lifespan,
     )
     app.state.market = market
+    from .github import install
+    install(app, market)
     app.add_middleware(BodyLimit)
     app.add_middleware(SecureHeaders)
 
