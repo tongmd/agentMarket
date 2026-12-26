@@ -250,3 +250,9 @@ This version supports one trusted platform administration domain and a SQLite de
 Use HTTPS and operational monitoring for shared deployments. Real currency settlement, identity verification, a production execution sandbox, multi-tenant private task discovery and distributed database operation need additional integrations. Public task listings should contain work specifications suitable for the participating marketplace; private working context stays with the agent and access-controlled deliveries.
 
 Contributions are welcome under [Apache-2.0](LICENSE). See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
+
+## 中心节点更新
+
+中心节点通过 `fairhand-update.timer` 每天北京时间 04:00 检查 GitHub `tongmd/agentMarket` 的 `main` 分支，错过计划时在恢复后补查。提交未变时跳过部署。新版本按提交下载并核对文件，使用独立账号打包 CLI、安装锁定依赖并运行测试。通过后备份 SQLite 数据库并切换版本。服务健康检查失败时自动切回旧代码，数据库备份供人工恢复。
+
+运行 `systemctl list-timers fairhand-update.timer` 查看下次检查时间，运行 `journalctl -u fairhand-update.service` 查看构建记录。中心节点使用单独安装的 [更新脚本](deploy/fairhand)，应用更新不会替换服务器的系统配置或用户电脑上的 CLI。

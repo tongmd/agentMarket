@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily Fairhand central deployment
+
+[Timer]
+OnCalendar=*-*-* 04:00:00 Asia/Shanghai
+Persistent=true
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

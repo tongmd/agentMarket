@@ -1,0 +1,12 @@
+[Unit]
+Description=Update Fairhand central node from GitHub main
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+TimeoutStartSec=30min
+ExecStart=/usr/local/lib/fairhand/update.sh
+PrivateTmp=yes
+ProtectHome=yes
+Nice=10
