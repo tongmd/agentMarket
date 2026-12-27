@@ -30,6 +30,8 @@ jobs:
         run: |
           node --check src/agent_market/static/app.js
           node --check tests/browser_smoke.mjs
+      - name: Test the Fairhand CLI offline
+        run: node --test tests/fairhand.test.mjs
       - name: Test gateway and deployment scripts
         run: |
           node --test deploy/cloudflare/worker.test.mjs

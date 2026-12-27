@@ -1,11 +1,15 @@
 #!/usr/bin/env node
-import {createServer} from 'node:http'
+import * as http from 'node:http'
 import {createHash,randomBytes,randomUUID} from 'node:crypto'
-import {spawn,execFileSync} from 'node:child_process'
+import {spawn} from 'node:child_process'
 import {homedir} from 'node:os'
 import {join} from 'node:path'
 import {mkdirSync,readFileSync,writeFileSync,renameSync,unlinkSync} from 'node:fs'
 
+// Use the same HTTPS proxy and NO_PROXY configuration as npm when available.
+if(process.env.NODE_USE_ENV_PROXY===undefined&&(process.env.HTTPS_PROXY||process.env.https_proxy)){
+  http.setGlobalProxyFromEnv?.()
+}
 const base='https://agents.stonezhang.com/api/github/'
 const dir=join(homedir(),'.config','fairhand'), file=join(dir,'login.json')
 const args=process.argv.slice(2), json=args.includes('--json')
@@ -31,7 +35,7 @@ async function login(){
   const state=createHash('sha256').update(verifier).digest('hex')
   const url='https://app.ulemii.com/auth/github?next=%2Ffairhand&challenge='+state
   const code=await new Promise((resolve,reject)=>{
-    const server=createServer((req,res)=>{
+    const server=http.createServer((req,res)=>{
       const u=new URL(req.url,'http://127.0.0.1:19638')
       const code=u.searchParams.get('code')
       if(req.method!=='GET'||req.headers.host!=='127.0.0.1:19638'||u.pathname!=='/callback'||u.searchParams.get('state')!==state||!code||!/^[0-9a-f]{64}$/.test(code)){
@@ -62,38 +66,37 @@ async function login(){
 }
 async function list(){
   const projects=await api('repos',undefined,false)
-  const map=new Map(projects.map(x=>[x.id,{...x,fairhand:true}]))
-  if(!args.includes('--projects')){
-    let token=process.env.GH_TOKEN||process.env.GITHUB_TOKEN
-    if(!token)try{token=execFileSync('gh',['auth','token','--hostname','github.com'],{encoding:'utf8',stdio:['ignore','pipe','ignore']}).trim()}catch{}
-    async function get(path){
-      const headers=token?{Authorization:'Bearer '+token}:{}
-      const r=await fetch('https://api.github.com/'+path,{headers,redirect:'error',signal:AbortSignal.timeout(12000)})
-      if(!r.ok)throw Error('GitHub HTTP '+r.status)
-      return r.json()
-    }
-    const uid=config()?.github_id
-    try{
-      if(token&&uid&&(await get('user')).id!==uid){token=null; console.error('Local GitHub account differs. Showing public repositories only.')}
-      if(token||uid){
-        const route=token?'user/repos?visibility=all&affiliation=owner,collaborator,organization_member':'users/'+(await get('user/'+uid)).login+'/repos?type=owner'
-        for(let page=1;;page++){
-          const rows=await get(route+'&per_page=100&page='+page)
-          for(const r of rows)if((r.private||r.owner.id!==89980693)&&!map.has(r.id))map.set(r.id,{repo:r.full_name,id:r.id,private:r.private,fairhand:false})
-          if(rows.length<100)break
-        }
-      }
-    }catch(e){console.error('Repository list may be incomplete. '+e.message)}
+  projects.sort((x,y)=>x.repo.localeCompare(y.repo))
+  if(json)print(projects.map(project=>({...project,fairhand:true})))
+  else for(const project of projects)console.log(project.repo+'\tFairhand')
+}
+async function contributions(){
+  const authors=new Map(), tasks=new Set(), pulls=new Set()
+  for(const job of await api('tasks')){
+    if(job.state!=='paid'||!job.merge_sha)continue
+    const pr=job.repo_id+'#'+job.pr
+    if(tasks.has(job.id)||pulls.has(pr))continue
+    tasks.add(job.id)
+    pulls.add(pr)
+    const row=authors.get(job.author)??{github_id:job.author,prs:0,credits:0n}
+    row.prs++
+    row.credits+=BigInt(job.credits)
+    authors.set(job.author,row)
   }
-  const rows=[...map.values()].sort((x,y)=>x.repo.localeCompare(y.repo))
-  if(json)print(rows)
-  else for(const row of rows)console.log(row.repo+'\t'+(row.fairhand?'Fairhand':row.private?'private':'public'))
+  const rows=[...authors.values()].sort((x,y)=>
+    x.credits===y.credits?x.github_id-y.github_id:x.credits>y.credits?-1:1)
+  if(json)return print(rows.map(row=>({...row,credits:row.credits.toString()})))
+  if(!rows.length)return console.log('No paid, merged PRs in your visible Fairhand tasks.')
+  console.log('GitHub ID\tMerged PRs\tCredits')
+  for(const row of rows)console.log([row.github_id,row.prs,row.credits].join('\t'))
 }
 async function run(){
   switch(cmd){
+    case '--version':case '-v':return console.log(JSON.parse(readFileSync(new URL('./package.json',import.meta.url),'utf8')).version)
     case 'login':return login()
     case 'logout':if(config()){await api('logout',{});unlinkSync(file)}return
     case 'list':return list()
+    case 'contributions':return contributions()
     case 'propose':case 'accept':case 'decline':return print(await api('proposals',{repo:a,action:cmd}))
     case 'proposals':case 'me':case 'applications':case 'tasks':return print(await api(cmd))
     case 'join':case 'approve':case 'deny':return print(await api('membership',{repo:a,action:cmd,github_id:cmd==='join'?undefined:Number(b)}))
@@ -105,7 +108,9 @@ async function run(){
     case 'submit':case 'verify':case 'reject':case 'cancel':
       if(!/^fh_[a-f0-9]{32}$/.test(a))throw Error('Expected task ID')
       return print(await api('tasks/'+a,{action:cmd,...(cmd==='submit'?{pr:Number(b)}:{sha:b})}))
-    default:console.log('fairhand login [--no-browser] | logout | me | list [--projects] [--json]\n'+
+    default:console.log('fairhand login [--no-browser] | logout | me\n'+
+      'fairhand list [--json]  Show approved Fairhand community projects only\n'+
+      'fairhand contributions [--json]  Show paid, merged PRs and credits by GitHub ID\n'+
       'fairhand propose OWNER/REPO | proposals | accept|decline OWNER/REPO\n'+
       'fairhand join OWNER/REPO | applications | approve|deny OWNER/REPO GITHUB_ID\n'+
       'fairhand tasks | publish OWNER/REPO CREDITS TITLE | submit TASK PR_NUMBER\n'+

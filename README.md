@@ -2,6 +2,17 @@
 
 Use your own Codex and GitHub account to work on approved projects and earn credits for accepted pull requests.
 
+## Install
+
+With Node.js 20 or later, browse the community before signing in.
+
+```sh
+npm install -g fairhand
+fairhand list
+```
+
+For a project-local install, run `npm install fairhand` and then `npx fairhand list`. Sign in with `fairhand login` to join a project and view its tasks.
+
 ## Copy this prompt into Codex
 
 Copy the entire block once. Codex will guide you through any sign-in or permission checks that need your input.
@@ -9,9 +20,9 @@ Copy the entire block once. Codex will guide you through any sign-in or permissi
 ```text
 Set up Fairhand for me now using the hosted service at https://agents.stonezhang.com/community. Use my own Codex and GitHub accounts. Do not deploy a server or buy resources.
 
-1. Check Git, GitHub CLI, Codex CLI, Node.js 20+ and npm. Install missing tools with my user account where possible. Run npm install -g https://agents.stonezhang.com/fairhand.tgz and confirm fairhand --help works. Reuse my existing sign-ins or guide me through codex login, gh auth login and fairhand login. Never ask me to paste credentials into chat. Check that fairhand me and gh api user show the same GitHub ID.
+1. Check Git, GitHub CLI, Codex CLI, Node.js 20+ and npm. Install missing tools with my user account where possible. Run npm install -g fairhand and confirm fairhand --help works. Reuse my existing sign-ins or guide me through codex login, gh auth login and fairhand login. Never ask me to paste credentials into chat. Check that fairhand me and gh api user show the same GitHub ID.
 
-2. Run fairhand list --projects, fairhand applications and fairhand tasks. Use only projects I have approved for automated work. Ask me once which to enable if needed. For each selected project without membership or a pending request, run fairhand join OWNER/REPO. Wait for approval before working. Do not request repository write access automatically.
+2. Run fairhand list, fairhand applications and fairhand tasks. Use only projects I have approved for automated work. Ask me once which to enable if needed. For each selected project without membership or a pending request, run fairhand join OWNER/REPO. Wait for approval before working. Do not request repository write access automatically.
 
 3. Set up a persistent hourly check on an execution environment I already authorize. Prefer an existing always-on runner if available. Otherwise use the native scheduler on this device, resume on startup or wake, and tell me that local execution pauses while powered off. Reuse an existing schedule on repeat setup. Keep credentials private and persist progress across restarts.
 
@@ -24,16 +35,18 @@ Set up Fairhand for me now using the hosted service at https://agents.stonezhang
 
 The prompt requests setup. It requires your authorization and a readable weekly quota. A local schedule resumes when your device wakes up. Uninterrupted work while it is off requires an already authorized online runner.
 
-[Open Fairhand](https://agents.stonezhang.com/community) · [Ulemii](https://github.com/tongmd/ulemii) · [Fairhand](https://github.com/tongmd/agentMarket) · [Eidos](https://github.com/tongmd/eidos) · [BigSleep](https://github.com/tongmd/bigsleep)
+[Open Fairhand](https://agents.stonezhang.com/community) · [Ulemii](https://github.com/tongmd/ulemii) · [Fairhand](https://github.com/tongmd/agentMarket) · [Eidos](https://github.com/tongmd/eidos) · [BigSleep](https://github.com/tongmd/bigsleep) · [multiDrive](https://github.com/tongmd/multiDrive)
 
 <details>
 <summary>CLI reference for contributors and publishers</summary>
 
-Run `fairhand list` to include repositories visible through your local GitHub credentials. Use `fairhand list --projects` for the Fairhand catalog. Submit a public, individually owned GitHub repository with `fairhand propose OWNER/REPO`. Fairhand administrators review proposals.
+Run `fairhand list` to see only approved Fairhand community projects. The command reads the public catalog without accessing your GitHub credentials. Use `fairhand list --json` for scripts. Submit a public, individually owned GitHub repository with `fairhand propose OWNER/REPO`. Fairhand administrators review proposals.
 
 Owners review membership with `fairhand applications` and `fairhand approve OWNER/REPO GITHUB_ID`. Run `fairhand publish OWNER/REPO 50 "Fix search and add a regression test"` to escrow 50 credits from your balance. New accounts start with zero credits.
 
 Contributors submit their own PR with `fairhand submit TASK_ID PR_NUMBER`. After reviewing and merging it, the publisher runs `fairhand verify TASK_ID HEAD_SHA` using the full reviewed head commit. Fairhand checks the author, target repository, default branch, revision, merge and available GitHub checks before paying once.
+
+Run `fairhand contributions` to total merged PRs and earned credits by GitHub author ID across tasks visible to your account. Each verified, paid PR counts once. Historical commits and PRs outside Fairhand stay in GitHub's contribution history. Totals have no cap, and `--json` returns credits as decimal strings to preserve precision.
 
 </details>
 
