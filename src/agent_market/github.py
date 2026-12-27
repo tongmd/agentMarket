@@ -1,10 +1,11 @@
-"""GitHub identities and fixed-price, publisher-reviewed code tasks."""
+"""GitHub community tasks and project-scoped contribution points."""
 
 import json
 import secrets
 from fastapi.responses import FileResponse
 import re
 import hashlib
+from datetime import datetime
 from pathlib import Path
 from typing import Literal
 from uuid import UUID
@@ -102,39 +103,85 @@ def save(market, c, actor, job, event):
     return job
 
 
+def standings(c, repo_id):
+    """One snapshot for the initial attribution and all verified PRs.
+
+    Totals are arbitrary-precision Python integers. SQLite stores decimal text
+    and clients receive strings, so neither SQL SUM nor JS floats round a vote.
+    """
+    rows = c.execute(
+        """SELECT uid,points,0 FROM fh_baselines WHERE repo_id=?
+           UNION ALL SELECT uid,points,prs FROM fh_scores WHERE repo_id=?""",
+        (repo_id, repo_id),
+    )
+    scores = {}
+    total = 0
+    for uid, points, prs in rows:
+        old, merged = scores.get(uid, (0, 0))
+        scores[uid] = (old + int(points), merged + prs)
+        total += int(points)
+    return scores, total
+
+
+def may_publish(c, rid, owner, uid):
+    scores, total = standings(c, rid)
+    if not total:
+        return uid == owner
+    return 10 * scores.get(uid, (0, 0))[0] > 3 * total
+
+
 def publish(market, user, body):
     aid, uid = user
-    with market.store.read() as c:
-        project = projects(c).get(body.repo)
-    if not project or project[1] != uid:
-        raise Forbidden("Only the registered repository owner can publish")
     if not body.title.strip():
         raise ValueError("A task description is required")
     task = "fh_" + hashlib.sha256(f"{aid}/{body.request_id}".encode()).hexdigest()[:32]
-    terms = dict(
-        repo_id=project[0],
-        owner_id=uid,
-        repo=body.repo,
-        title=body.title,
-        credits=body.credits,
-        publisher=aid,
-        id=task,
-    )
 
     def op(c):
         market._actor(c, aid)
+        if body.repo not in visible(c, uid):
+            raise Forbidden("Community membership required")
+        rid, owner = projects(c)[body.repo]
+        terms = dict(
+            repo_id=rid,
+            owner_id=owner,
+            repo=body.repo,
+            title=body.title,
+            credits=body.credits,
+            publisher=aid,
+            id=task,
+        )
         try:
             existing = load(c, task)
         except NotFound:
-            market.store.transfer(
-                c, task + "/hold", aid, task, body.credits, "GitHub task escrow", task, market.clock()
-            )
-            return save(market, c, aid, dict(**terms, state="open"), "published")
+            # Check the exact current share in the same transaction as creation.
+            # A retry of an existing job remains safe after the share changes.
+            if not may_publish(c, rid, owner, uid):
+                raise Forbidden("Publishing requires more than 30% of this project's points")
+            job = dict(**terms, state="open", published_at=market.clock())
+            return save(market, c, aid, job, "published")
         if any(existing[k] != v for k, v in terms.items()):
             raise Conflict("Publication request already used")
         return existing
 
     return write(market.store, op)
+
+
+def credit_pull(c, job):
+    rid, uid = job["repo_id"], job["author"]
+    inserted = c.execute(
+        """INSERT INTO fh_credited(repo_id,pr,sha,task,uid,points)
+           VALUES(?,?,?,?,?,?) ON CONFLICT DO NOTHING""",
+        (rid, job["pr"], job["sha"], job["id"], uid, str(job["credits"])),
+    ).rowcount
+    if not inserted:
+        raise Conflict("PR or commit already credited")
+    prev = c.execute("SELECT points FROM fh_scores WHERE repo_id=? AND uid=?", (rid, uid)).fetchone()
+    points = int(prev[0]) if prev else 0
+    c.execute(
+        """INSERT INTO fh_scores(repo_id,uid,points,prs) VALUES(?,?,?,1)
+           ON CONFLICT(repo_id,uid) DO UPDATE SET points=excluded.points,prs=fh_scores.prs+1""",
+        (rid, uid, str(points + job["credits"])),
+    )
 
 
 def inspect_pr(job, number, uid, verify=False):
@@ -159,6 +206,10 @@ def inspect_pr(job, number, uid, verify=False):
     if verify:
         if sha != job["sha"] or not data["merged"] or not data.get("merge_commit_sha"):
             raise Conflict("Merge this exact revision before verification")
+        if data.get("merged_at") and datetime.fromisoformat(
+            data["merged_at"].replace("Z", "+00:00")
+        ).timestamp() < int(job["published_at"]):
+            raise Conflict("PR was merged before this task was published")
         runs = github(f"repos/{repo}/commits/{sha}/check-runs?per_page=100")
         if runs["total_count"] != len(runs["check_runs"]) or any(
             r["status"] != "completed" or r["conclusion"] not in ("success", "neutral", "skipped")
@@ -181,8 +232,8 @@ def review(market, user, task, body):
     action = body.action
     if action != "submit" and aid != job["publisher"]:
         raise Forbidden("Publisher only")
-    if job["state"] in ("paid", "cancelled"):
-        if (action == "verify" and body.sha == job.get("sha") and job["state"] == "paid") or (
+    if job["state"] in ("credited", "cancelled"):
+        if (action == "verify" and body.sha == job.get("sha") and job["state"] == "credited") or (
             action == "cancel" and job["state"] == "cancelled"
         ):
             return job
@@ -214,23 +265,12 @@ def review(market, user, task, body):
             for k in ("worker", "author", "pr", "sha"):
                 current.pop(k)
             current["state"] = "open"
+        elif action == "verify":
+            market._actor(c, current["worker"])
+            credit_pull(c, current)
+            current.update(evidence, state="credited")
         else:
-            if action == "verify":
-                target = current["worker"]
-                market._actor(c, target)
-                if c.execute(
-                    "SELECT 1 FROM fh_paid WHERE repo=? AND (pr=? OR sha=?)",
-                    (job["repo"], job["pr"], job["sha"]),
-                ).fetchone():
-                    raise Conflict("PR or commit already paid")
-                c.execute("INSERT INTO fh_paid VALUES (?,?,?)", (job["repo"], job["pr"], job["sha"]))
-                current.update(evidence, state="paid")
-            else:
-                target = aid
-                current["state"] = "cancelled"
-            market.store.transfer(
-                c, task + "/settle", task, target, job["credits"], "GitHub " + action, task, market.clock()
-            )
+            current["state"] = "cancelled"
         return save(market, c, aid, current, action)
 
     return write(market.store, op)
@@ -249,7 +289,20 @@ def install(app, market):
         c.execute("CREATE TABLE IF NOT EXISTS fh_users(uid INTEGER PRIMARY KEY,actor TEXT UNIQUE NOT NULL)")
         c.execute("CREATE TABLE IF NOT EXISTS fh_jobs(id TEXT PRIMARY KEY,data TEXT NOT NULL)")
         c.execute(
-            "CREATE TABLE IF NOT EXISTS fh_paid(repo TEXT,pr INTEGER,sha TEXT,PRIMARY KEY(repo,pr),UNIQUE(repo,sha))"
+            """CREATE TABLE IF NOT EXISTS fh_credited(
+                repo_id INTEGER NOT NULL,pr INTEGER NOT NULL,sha TEXT NOT NULL,
+                task TEXT NOT NULL UNIQUE,uid INTEGER NOT NULL,points TEXT NOT NULL,
+                PRIMARY KEY(repo_id,pr),UNIQUE(repo_id,sha))"""
+        )
+        c.execute(
+            """CREATE TABLE IF NOT EXISTS fh_baselines(
+                repo_id INTEGER NOT NULL,uid INTEGER NOT NULL,points TEXT NOT NULL,
+                PRIMARY KEY(repo_id,uid))"""
+        )
+        c.execute(
+            """CREATE TABLE IF NOT EXISTS fh_scores(
+                repo_id INTEGER NOT NULL,uid INTEGER NOT NULL,points TEXT NOT NULL,
+                prs INTEGER NOT NULL, PRIMARY KEY(repo_id,uid))"""
         )
 
     def user(authorization: str = Header(default="")):
@@ -273,10 +326,29 @@ def install(app, market):
 
     @app.get("/api/github/me")
     def me(u=Depends(user)):
+        return dict(github_id=u[1], account=u[0], admin=u[1] == ADMIN)
+
+    @app.get("/api/github/contributions")
+    def contributions(u=Depends(user)):
         with market.store.read() as c:
-            return dict(
-                github_id=u[1], account=u[0], credits=market.store.balance(c, u[0]), admin=u[1] == ADMIN
-            )
+            allowed = visible(c, u[1])
+            result = []
+            for name, (rid, _) in projects(c).items():
+                if name not in allowed:
+                    continue
+                scores, total = standings(c, rid)
+                for uid, (points, prs) in sorted(scores.items()):
+                    result.append(
+                        dict(
+                            repo=name,
+                            repo_id=rid,
+                            github_id=uid,
+                            points=str(points),
+                            project_points=str(total),
+                            prs=prs,
+                        )
+                    )
+            return result
 
     @app.get("/community")
     def community():

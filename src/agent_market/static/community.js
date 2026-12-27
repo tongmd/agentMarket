@@ -3,7 +3,7 @@ const $=id=>document.getElementById(id)
 const storage=sessionStorage
 const hex=b=>Array.from(new Uint8Array(b),v=>v.toString(16).padStart(2,'0')).join('')
 const hash=async s=>hex(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)))
-let me,projects=[],jobs=[],apps=[],proposals=[]
+let me,projects=[],jobs=[],apps=[],proposals=[],contributions=[]
 function el(root,tag,text='',cls=''){
   const node=document.createElement(tag)
   node.textContent=text
@@ -57,12 +57,34 @@ async function change(path,body){
   await refresh()
   notice('已保存。')
 }
+function share(points,total){
+  if(!total)return '未分配'
+  const value=BigInt(points)
+  const hundredths=(value*10000n+total/2n)/total
+  if(value>0n&&hundredths===0n)return '<0.01%'
+  if(value<total&&hundredths===10000n)return '>99.99%'
+  if(hundredths===3000n&&value*10n!==total*3n)return value*10n>total*3n?'>30.00%':'<30.00%'
+  return (Number(hundredths)/100).toFixed(2)+'%'
+}
+function showContributions(root,repo){
+  const rows=contributions.filter(r=>r.repo===repo)
+  const total=BigInt(rows[0]?.project_points??0)
+  const mine=BigInt(rows.find(r=>r.github_id===me.github_id)?.points??0)
+  el(root,'h2','项目控制权')
+  el(root,'p','项目共 '+total+' 积分 · 我的积分 '+mine+' · 我的控制权 '+share(mine,total))
+  for(const r of rows){
+    const item=el(root,'div','','row')
+    link(item,'https://api.github.com/user/'+r.github_id,'GitHub ID '+r.github_id)
+    el(item,'span',r.points+' 积分 · '+r.prs+' 个已计分的任务 PR · 控制权 '+share(r.points,total))
+  }
+  return {mine,total}
+}
 function draw(){
   const repo=$('repo').value, box=$('detail'), tasks=$('tasks')
   const owner=projects.find(p=>p.repo===repo)?.owner_id
-  const admin=me&&me.github_id===owner
+  const isOwner=me&&me.github_id===owner
   const own=apps.find(r=>r.repo===repo&&r.uid===me?.github_id)
-  const member=admin||own?.status==='approved'
+  const member=isOwner||own?.status==='approved'
   box.replaceChildren()
   tasks.replaceChildren()
   tasks.hidden=!member
@@ -74,27 +96,32 @@ function draw(){
     else button(row,own?'重新申请':'申请加入',()=>change('membership',{repo,action:'join'}),true)
     return
   }
-  el(row,'span',admin?'项目负责人':'社区成员')
-  if(admin){
+  el(row,'span',isOwner?'项目负责人':'社区成员')
+  if(isOwner){
     for(const r of apps.filter(x=>x.repo===repo&&x.status==='pending')){
       const item=el(tasks,'article','','row')
       link(item,'https://api.github.com/user/'+r.uid,'GitHub ID '+r.uid)
       for(const [label,action] of [['通过','approve'],['拒绝','deny']])
         button(item,label,()=>change('membership',{repo,action,github_id:r.uid}),action==='approve')
     }
+  }
+  const {mine,total}=showContributions(tasks,repo)
+  el(tasks,'p',total===0n?'项目尚无积分，仅仓库负责人可以发布任务。':'项目控制权超过 30% 才能发布任务，仓库负责人也适用此规则。')
+  if(total===0n?isOwner:mine*10n>total*3n){
+    el(tasks,'p','发布任务无需余额，也不会扣除积分。')
     const form=el(tasks,'form','','row')
-    const title=el(form,'input'),credits=el(form,'input')
+    const title=el(form,'input'),score=el(form,'input')
     title.placeholder='任务目标及验收条件'
     title.required=true
-    credits.type='number'
-    credits.min=1
-    credits.required=true
-    credits.placeholder='积分'
-    const submit=el(form,'button','发布并托管积分','primary')
+    score.type='number'
+    score.min=1
+    score.required=true
+    score.placeholder='任务积分，例如 10、50 或 90'
+    const submit=el(form,'button','发布任务','primary')
     const request_id=crypto.randomUUID()
     form.onsubmit=safe(async()=>{
       submit.disabled=true
-      try{await change('tasks',{repo,title:title.value,credits:Number(credits.value),request_id})}
+      try{await change('tasks',{repo,title:title.value,credits:Number(score.value),request_id})}
       finally{submit.disabled=false}
     })
   }
@@ -104,18 +131,19 @@ function draw(){
   for(const j of rows){
     const item=el(tasks,'article')
     el(item,'h3',j.title)
-    el(item,'p',j.credits+' 积分 · '+({paid:'已结算',cancelled:'已取消',open:'开放提交',submitted:'待验收'})[j.state])
+    el(item,'p',j.credits+' 积分 · '+({credited:'已计分',cancelled:'已取消',open:'开放提交',submitted:'待验收'})[j.state])
     const actions=el(item,'div','','row')
     if(j.pr){
       link(actions,'https://github.com/'+repo+'/pull/'+j.pr,'PR #'+j.pr)
       link(actions,'https://github.com/'+repo+'/commit/'+j.sha,j.sha.slice(0,12))
     }
     const action=(a,extra={})=>change('tasks/'+j.id,{action:a,...extra})
-    if(admin&&j.state==='submitted'){
-      button(actions,'验收并支付 '+j.credits+' 积分',()=>{if(confirm('已审阅本次提交并同意结算？'))return action('verify',{sha:j.sha})},true)
+    const publisher=j.publisher===me.account
+    if(publisher&&j.state==='submitted'){
+      button(actions,'验收并计分',()=>{if(confirm('确认已审阅并合并此版本？验收通过后，PR 作者将获得 '+j.credits+' 积分。'))return action('verify',{sha:j.sha})},true)
       button(actions,'退回',()=>action('reject',{sha:j.sha}))
-    }else if(admin&&j.state==='open')button(actions,'取消并退款',()=>action('cancel'))
-    else if(!admin&&(j.state==='open'||(j.state==='submitted'&&j.worker===me.account))){
+    }else if(publisher&&j.state==='open')button(actions,'取消任务',()=>action('cancel'))
+    else if(!publisher&&(j.state==='open'||(j.state==='submitted'&&j.worker===me.account))){
       const pr=el(actions,'input')
       pr.placeholder='PR 编号'
       pr.type='number'
@@ -127,8 +155,8 @@ function draw(){
 async function refresh(){
   projects=await api('repos')
   if(storage.fhKey){
-    ;[me,apps,jobs,proposals]=await Promise.all(['me','applications','tasks','proposals'].map(k=>api(k)))
-    $('intro').textContent='GitHub ID '+me.github_id+' · '+me.credits+' 积分'
+    ;[me,apps,jobs,proposals,contributions]=await Promise.all(['me','applications','tasks','proposals','contributions'].map(k=>api(k)))
+    $('intro').textContent='GitHub ID '+me.github_id
     $('login').textContent='退出登录'
   }
   $('proposal').hidden=!me

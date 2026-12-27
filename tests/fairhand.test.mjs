@@ -12,12 +12,12 @@ const catalog = [
   { repo: "owner/alpha", id: 10, owner_id: 1 },
 ];
 
-function run(args, data, home = "/nonexistent") {
+function run(args, data, home = "/nonexistent", status = 200) {
   // Intercept fetch before CLI startup, even if a future CLI catches request errors.
   const preload = `
     globalThis.fetch = async (url, init) => {
       console.error(init.method, url, new Headers(init.headers).has("authorization"));
-      return Response.json(${JSON.stringify(data)});
+      return Response.json(${JSON.stringify(data)}, {status: ${status}});
     };
   `;
   return spawnSync(process.execPath, [
@@ -41,41 +41,84 @@ for (const flags of [[], ["--json"], ["--projects"], ["--projects", "--json"]]) 
   });
 }
 
-test("contributions requires Fairhand login before fetching tasks", () => {
-  const result = run(["contributions"], []);
-  assert.equal(result.status, 1);
-  assert.equal(result.stderr.trim(), "Run fairhand login first");
-});
-
-test("contributions counts each paid, merged PR once per repository with exact totals", t => {
+function login(t) {
   const home = mkdtempSync(join(tmpdir(), "fairhand-test-"));
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const dir = join(home, ".config", "fairhand");
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "login.json"), JSON.stringify({ api_key: "test-only" }));
-  const paid = { id: "a", repo_id: 20, author: 5, pr: 1, state: "paid", merge_sha: "a".repeat(40), credits: 2 };
-  const tasks = [
-    paid,
-    { ...paid, id: "b" }, // Duplicate PR.
-    { ...paid, pr: 2 }, // Duplicate task.
-    { ...paid, id: "c", repo_id: 10, credits: Number.MAX_SAFE_INTEGER },
-    { ...paid, id: "d", pr: 3, author: 7 },
-    { ...paid, id: "e", pr: 4, state: "submitted" },
-    { ...paid, id: "f", pr: 5, state: "cancelled" },
-    { ...paid, id: "g", pr: 6, state: "open" },
-    { ...paid, id: "h", pr: 7, merge_sha: null },
-  ];
-  function report(jobs, ...flags) {
-    const result = run(["contributions", ...flags], jobs, home);
+  return home;
+}
+
+test("contributions requires Fairhand login", () => {
+  const result = run(["contributions"], []);
+  assert.equal(result.status, 1);
+  assert.equal(result.stderr.trim(), "Run fairhand login first");
+});
+
+test("contributions reports each project separately and preserves large point totals", t => {
+  const home = login(t);
+  const alpha = { repo: "owner/alpha", repo_id: 10, github_id: 5, points: "9007199254740993", project_points: "27021597764222979", prs: 3 };
+  const other = { ...alpha, github_id: 6, points: "18014398509481986", prs: 4 };
+  const zeta = { repo: "owner/zeta", repo_id: 20, github_id: 5, points: "42", project_points: "42", prs: 1 };
+  function report(...args) {
+    const result = run(["contributions", ...args], [zeta, alpha, other], home);
     assert.equal(result.status, 0, result.stderr);
-    assert.equal(result.stderr.trim(), "GET https://agents.stonezhang.com/api/github/tasks true");
+    assert.equal(result.stderr.trim(), "GET https://agents.stonezhang.com/api/github/contributions true");
     return result.stdout;
   }
-  assert.deepEqual(JSON.parse(report(tasks, "--json")), [
-    { github_id: 5, prs: 2, credits: "9007199254740993" },
-    { github_id: 7, prs: 1, credits: "2" },
+  assert.deepEqual(JSON.parse(report("--json")), [
+    { ...other, control_percent: "66.666667", can_publish: true },
+    { ...alpha, control_percent: "33.333333", can_publish: true },
+    { ...zeta, control_percent: "100", can_publish: true },
   ]);
-  assert.match(report(tasks), /5\t2\t9007199254740993\n7\t1\t2\n/);
-  assert.deepEqual(JSON.parse(report([], "--json")), []);
-  assert.match(report([]), /No paid, merged PRs/);
+  assert.deepEqual(JSON.parse(report("OWNER/Zeta", "--json")), [{ ...zeta, control_percent: "100", can_publish: true }]);
+  assert.deepEqual(JSON.parse(report("owner/none", "--json")), []);
+  assert.match(report(), /owner\/alpha\t5\t9007199254740993\/27021597764222979\t33\.33%\t3/);
+  assert.match(report("owner/zeta"), /owner\/zeta\t5\t42\/42\t100\.00%\t1/);
+  assert.doesNotMatch(report("owner/zeta"), /alpha/);
+  assert.match(report("owner/none"), /No visible contributions/);
+});
+
+test("publishing requires strictly more than 30% even when the display rounds to 30%", t => {
+  const home = login(t);
+  const threshold = { repo: "owner/alpha", repo_id: 10, github_id: 5, points: "30000000000000000", project_points: "100000000000000000", prs: 0 };
+  const above = { ...threshold, github_id: 6, points: "30000000000000001" };
+  const below = { ...threshold, github_id: 7, points: "29999999999999999" };
+  const remainder = { ...threshold, github_id: 8, points: "10000000000000000" };
+  const rows = [threshold, above, below, remainder];
+  const result = run(["contributions", "--json"], rows, home);
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout), [
+    { ...above, control_percent: "30", can_publish: true },
+    { ...threshold, control_percent: "30", can_publish: false },
+    { ...below, control_percent: "30", can_publish: false },
+    { ...remainder, control_percent: "10", can_publish: false },
+  ]);
+  const table = run(["contributions"], rows, home);
+  assert.equal(table.status, 0, table.stderr);
+  assert.match(table.stdout, /30\.00%\t0\tyes\n/);
+  assert.match(table.stdout, /30\.00%\t0\tno\n/);
+});
+
+test("small control shares stay distinguishable from zero and complete control", t => {
+  const row = { repo: "owner/alpha", repo_id: 10, github_id: 5, points: "1", project_points: "100000", prs: 1 };
+  const result = run(["contributions"], [row, { ...row, github_id: 6, points: "99999" }], login(t));
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /<0\.01%/);
+  assert.match(result.stdout, />99\.99%/);
+});
+
+test("contributions explains a missing endpoint without falling back to task balances", t => {
+  const result = run(["contributions"], { detail: "Not Found" }, login(t), 404);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /server does not support project contributions/);
+  assert.doesNotMatch(result.stderr, /github\/tasks/);
+});
+
+test("me works with a project-based account without a credit balance", t => {
+  const self = { github_id: 5, account: "actor_example", admin: false };
+  const result = run(["me", "--json"], self, login(t));
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout), self);
 });

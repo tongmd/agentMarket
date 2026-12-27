@@ -26,6 +26,7 @@ async function api(path,body,auth=true){
     headers.Authorization='Bearer '+config().api_key
   }
   const res=await fetch(base+path,{headers,method:body?'POST':'GET',body:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(30000)})
+  if(res.status===404&&path==='contributions')throw Error('This Fairhand server does not support project contributions yet. Update the server or try again later.')
   const data=await res.json()
   if(!res.ok)throw Error(typeof data.detail==='string'?data.detail:'Request failed ('+res.status+')')
   return data
@@ -70,25 +71,33 @@ async function list(){
   if(json)print(projects.map(project=>({...project,fairhand:true})))
   else for(const project of projects)console.log(project.repo+'\tFairhand')
 }
-async function contributions(){
-  const authors=new Map(), tasks=new Set(), pulls=new Set()
-  for(const job of await api('tasks')){
-    if(job.state!=='paid'||!job.merge_sha)continue
-    const pr=job.repo_id+'#'+job.pr
-    if(tasks.has(job.id)||pulls.has(pr))continue
-    tasks.add(job.id)
-    pulls.add(pr)
-    const row=authors.get(job.author)??{github_id:job.author,prs:0,credits:0n}
-    row.prs++
-    row.credits+=BigInt(job.credits)
-    authors.set(job.author,row)
-  }
-  const rows=[...authors.values()].sort((x,y)=>
-    x.credits===y.credits?x.github_id-y.github_id:x.credits>y.credits?-1:1)
-  if(json)return print(rows.map(row=>({...row,credits:row.credits.toString()})))
-  if(!rows.length)return console.log('No paid, merged PRs in your visible Fairhand tasks.')
-  console.log('GitHub ID\tMerged PRs\tCredits')
-  for(const row of rows)console.log([row.github_id,row.prs,row.credits].join('\t'))
+function controlPercent(points,total,display=false){
+  const n=BigInt(points), d=BigInt(total)
+  if(n<0n||n>d)throw Error('Invalid project contribution totals')
+  if(!d)return display?'0.00%':'0'
+  // Round directly from the exact share for both the table and JSON.
+  const digits=display?2:6, scale=10n**BigInt(digits)
+  const scaled=(n*100n*scale+d/2n)/d
+  const percent=String(scaled/scale)+'.'+(scaled%scale).toString().padStart(digits,'0')
+  if(!display)return percent.replace(/0+$/,'').replace(/\.$/,'')
+  if(n>0n&&scaled===0n)return '<0.01%'
+  if(n<d&&scaled===100n*scale)return '>99.99%'
+  return percent+'%'
+}
+async function contributions(repo){
+  if(b||repo&&!/^[\w.-]+\/[\w.-]+$/.test(repo))throw Error('Usage: fairhand contributions [OWNER/REPO] [--json]')
+  const rows=(await api('contributions'))
+    .filter(row=>!repo||row.repo.toLowerCase()===repo.toLowerCase())
+    .map(row=>({...row,
+      control_percent:controlPercent(row.points,row.project_points,!json),
+      can_publish:BigInt(row.points)*10n>BigInt(row.project_points)*3n
+    }))
+    .sort((x,y)=>x.repo.localeCompare(y.repo)||
+      (x.points===y.points?x.github_id-y.github_id:BigInt(x.points)>BigInt(y.points)?-1:1))
+  if(json)return print(rows)
+  if(!rows.length)return console.log('No visible contributions for '+(repo||'your Fairhand projects')+'.')
+  console.log('Project\tGitHub ID\tPoints/Total\tControl\tVerified PRs\tPublish')
+  for(const row of rows)console.log([row.repo,row.github_id,row.points+'/'+row.project_points,row.control_percent,row.prs,row.can_publish?'yes':'no'].join('\t'))
 }
 async function run(){
   switch(cmd){
@@ -96,7 +105,7 @@ async function run(){
     case 'login':return login()
     case 'logout':if(config()){await api('logout',{});unlinkSync(file)}return
     case 'list':return list()
-    case 'contributions':return contributions()
+    case 'contributions':return contributions(a)
     case 'propose':case 'accept':case 'decline':return print(await api('proposals',{repo:a,action:cmd}))
     case 'proposals':case 'me':case 'applications':case 'tasks':return print(await api(cmd))
     case 'join':case 'approve':case 'deny':return print(await api('membership',{repo:a,action:cmd,github_id:cmd==='join'?undefined:Number(b)}))
@@ -110,10 +119,10 @@ async function run(){
       return print(await api('tasks/'+a,{action:cmd,...(cmd==='submit'?{pr:Number(b)}:{sha:b})}))
     default:console.log('fairhand login [--no-browser] | logout | me\n'+
       'fairhand list [--json]  Show approved Fairhand community projects only\n'+
-      'fairhand contributions [--json]  Show paid, merged PRs and credits by GitHub ID\n'+
+      'fairhand contributions [OWNER/REPO] [--json]  Show project points, control and scored PRs by GitHub ID\n'+
       'fairhand propose OWNER/REPO | proposals | accept|decline OWNER/REPO\n'+
       'fairhand join OWNER/REPO | applications | approve|deny OWNER/REPO GITHUB_ID\n'+
-      'fairhand tasks | publish OWNER/REPO CREDITS TITLE | submit TASK PR_NUMBER\n'+
+      'fairhand tasks | publish OWNER/REPO POINTS TITLE | submit TASK PR_NUMBER\n'+
       'fairhand verify|reject TASK HEAD_SHA | cancel TASK')
   }
 }
