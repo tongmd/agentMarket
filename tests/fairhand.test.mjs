@@ -122,3 +122,66 @@ test("me works with a project-based account without a credit balance", t => {
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(JSON.parse(result.stdout), self);
 });
+
+import {access} from '../cli/access.mjs'
+
+function fixture(t){
+  const home=login(t)
+  const repo='owner/alpha'
+  const project=catalog[1]
+  const rows=[{repo,uid:7,status:'approved'},{repo,uid:8,status:'pending'},
+    {repo,uid:9,status:'denied'},{repo:'owner/zeta',uid:12,status:'approved'}]
+  const api=async path=>({me:{github_id:1},repos:catalog,applications:rows})[path]
+  const remote={id:10,owner:{id:1},full_name:repo,permissions:{admin:true}}
+  const state={perm:'read',id:7,invitations:[],writes:0,actor:1,remote,rows}
+  const client=()=>async (path,write)=>{
+    if(path==='user')return {id:state.actor}
+    if(path==='repos/'+repo)return remote
+    if(path==='user/7'||path==='users/member')return {id:state.id,login:'member',type:'User'}
+    if(path.endsWith('/permission'))return {permission:state.perm,user:{id:7}}
+    if(path.includes('/invitations?'))return state.invitations
+    assert.equal(path,'repos/owner/alpha/collaborators/member')
+    assert.equal(write,true)
+    state.writes++
+    return {invitee:{id:7},repository:remote}
+  }
+  state.run=(cmd,uid)=>access(home,api,cmd,repo,uid,client)
+  return state
+}
+test('binding only invites approved project members and skips processed entries',async t=>{
+  const s=fixture(t)
+  assert.equal(await s.run('approve',7),undefined)
+  assert.deepEqual((await s.run('bind')).results,[{uid:7,status:'invited'}])
+  assert.deepEqual((await s.run('pending')).results,[])
+  s.invitations=[{invitee:{id:7},permissions:'write'}]
+  assert.equal((await s.run('sync')).results[0].status,'invited')
+  s.perm='admin'
+  assert.equal((await s.run('sync')).results[0].status,'active')
+  await s.run('unbind')
+  assert.equal(await s.run('approve',7),undefined)
+  assert.equal(s.writes,1)
+})
+test('approval on a bound repository issues an invitation only after Fairhand approval',async t=>{
+  const s=fixture(t)
+  s.rows[0].status='pending'
+  await s.run('bind')
+  await assert.rejects(s.run('approve',7),/not approved/)
+  s.rows[0].status='approved'
+  assert.equal((await s.run('approve',7)).results[0].status,'invited')
+  assert.equal(s.writes,1)
+})
+test('owner, repository and user mismatches fail closed and failed invitations retry',async t=>{
+  const s=fixture(t)
+  s.actor=2
+  await assert.rejects(s.run('bind'),/mismatch/)
+  s.actor=1
+  s.remote.id=11
+  await assert.rejects(s.run('bind'),/mismatch/)
+  s.remote.id=10
+  s.id=22
+  assert.equal((await s.run('bind')).results[0].status,'failed')
+  assert.equal(s.writes,0)
+  s.id=7
+  assert.equal((await s.run('pending')).results[0].status,'invited')
+  assert.equal(s.writes,1)
+})

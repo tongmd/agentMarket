@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import {access} from './access.mjs'
 import * as http from 'node:http'
 import {createHash,randomBytes,randomUUID} from 'node:crypto'
 import {spawn} from 'node:child_process'
@@ -108,7 +109,38 @@ async function run(){
     case 'contributions':return contributions(a)
     case 'propose':case 'accept':case 'decline':return print(await api('proposals',{repo:a,action:cmd}))
     case 'proposals':case 'me':case 'applications':case 'tasks':return print(await api(cmd))
-    case 'join':case 'approve':case 'deny':return print(await api('membership',{repo:a,action:cmd,github_id:cmd==='join'?undefined:Number(b)}))
+    case 'watch':{
+      const repos=[...new Set(args.slice(1).filter(x=>x!=='--json'))]
+      if(!repos.length)throw Error('Expected one or more bound repositories')
+      for(;;){
+        for(const repo of repos){
+          try{
+            const report=await access(dir,api,'pending',repo)
+            if(report.results.length)print(report)
+          }catch(e){console.error(repo,e.message)}
+        }
+        await new Promise(resolve=>setTimeout(resolve,60000))
+      }
+    }
+    case 'bind':case 'unbind':case 'sync':{
+      const report=await access(dir,api,cmd==='sync'&&args.includes('--pending')?'pending':cmd,a,undefined,undefined,args.includes('--git-store'))
+      if(report.results?.some(x=>x.status==='failed'))process.exitCode=1
+      return print(report)
+    }
+    case 'approve':{
+      if(!Number.isSafeInteger(Number(b))||Number(b)<=0)throw Error('Expected GitHub ID')
+      const result=await api('membership',{repo:a,action:cmd,github_id:Number(b)})
+      try{
+        const report=await access(dir,api,cmd,a,Number(b))
+        if(report)result.github=report.results[0]
+      }catch(e){result.github={status:'failed',error:e.message}}
+      if(result.github?.status==='failed'){
+        process.exitCode=1
+        console.error('Fairhand approved. Retry GitHub with fairhand sync '+a)
+      }
+      return print(result)
+    }
+    case 'join':case 'deny':return print(await api('membership',{repo:a,action:cmd,github_id:cmd==='join'?undefined:Number(b)}))
     case 'publish':{
       const request_id=process.env.FAIRHAND_REQUEST_ID||randomUUID()
       console.error('Retry with FAIRHAND_REQUEST_ID='+request_id)
@@ -122,6 +154,8 @@ async function run(){
       'fairhand contributions [OWNER/REPO] [--json]  Show project points, control and scored PRs by GitHub ID\n'+
       'fairhand propose OWNER/REPO | proposals | accept|decline OWNER/REPO\n'+
       'fairhand join OWNER/REPO | applications | approve|deny OWNER/REPO GITHUB_ID\n'+
+      'fairhand bind OWNER/REPO (invite approved members with write access) | sync OWNER/REPO [--pending] | unbind OWNER/REPO\n'+
+      'fairhand watch OWNER/REPO [OWNER/REPO ...]  Check bound projects for new approvals every minute\n'+
       'fairhand tasks | publish OWNER/REPO POINTS TITLE | submit TASK PR_NUMBER\n'+
       'fairhand verify|reject TASK HEAD_SHA | cancel TASK')
   }
