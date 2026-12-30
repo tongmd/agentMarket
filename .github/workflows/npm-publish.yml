@@ -32,7 +32,7 @@ jobs:
   publish:
     needs: test
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 16
     environment: npm-fairhand
     permissions:
       contents: read
@@ -57,17 +57,16 @@ jobs:
           test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
           npm publish "fairhand-$VERSION.tgz" --registry=https://registry.npmjs.org --ignore-scripts --access public --tag latest --provenance
       - name: Verify the registry and installed binary
-        if: steps.release.outputs.version != ''
         env:
-          VERSION: ${{ steps.release.outputs.version }}
+          VERSION: ${{ steps.release.outputs.version || steps.release.outputs.existing }}
         run: |
           set -euo pipefail
-          for retry in {1..12}; do
-            if [[ "$(npm view fairhand@latest version --prefer-online)" == "$VERSION" ]]; then
-              npm install --prefix "$RUNNER_TEMP/check" --ignore-scripts --no-audit --no-fund "fairhand@$VERSION"
+          for retry in {1..60}; do
+            if [[ "$(npm view fairhand@latest version --prefer-online --fetch-retries=1 --fetch-timeout=10000)" == "$VERSION" ]]; then
+              npm install --prefix "$RUNNER_TEMP/check" --prefer-online --ignore-scripts --no-audit --no-fund "fairhand@$VERSION" || { sleep 10; continue; }
               test "$("$RUNNER_TEMP/check/node_modules/.bin/fairhand" --version)" = "$VERSION"
               exit 0
             fi
-            sleep 5
+            sleep 10
           done
           exit 1

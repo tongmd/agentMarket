@@ -47,6 +47,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const version = nextVersion(pkg.version,latest,changed)
   if (!version) {
     console.log('Already published',latest)
+    if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT,'existing='+latest+'\n')
   } else {
     console.log('Publishing',version,'over',latest)
     try {
