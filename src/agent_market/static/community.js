@@ -19,7 +19,7 @@ function notice(text){
 async function api(path,body){
   const headers={'Content-Type':'application/json'}
   if(storage.fhKey)headers.Authorization='Bearer '+storage.fhKey
-  const r=await fetch('/api/github/'+path,{method:body?'POST':'GET',headers,body:JSON.stringify(body),redirect:'error'})
+  const r=await fetch('/api/github/'+path,{method:body?'POST':'GET',headers,body:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(15000)})
   const v=await r.json()
   if(!r.ok){
     if(r.status===401)delete storage.fhKey
@@ -142,8 +142,9 @@ async function draw(){
   tasks.replaceChildren()
   tasks.hidden=!member
   const row=el(box,'div','','row')
-  link(row,'https://github.com/'+repo,repo)
-  if(!me)return
+  if(repo)link(row,'https://github.com/'+repo,repo)
+  if(!repo){el(box,'p','暂无可选项目。');return}
+  if(!me){button(row,'登录后申请加入',sign,true);return}
   if(!member){
     if(own?.status==='pending')el(row,'span','等待负责人审批')
     else button(row,own?'重新申请':'申请加入',()=>change('membership',{repo,action:'join'}),true)
@@ -167,10 +168,14 @@ async function draw(){
     el(tasks,'p','发布任务无需余额，也不会扣除积分。')
     const form=el(tasks,'form','','row')
     const title=el(form,'input'),score=el(form,'input')
+    form.id='publish-task'
+    title.setAttribute('aria-label','任务目标及验收条件')
+    score.setAttribute('aria-label','任务积分')
     title.placeholder='任务目标及验收条件'
     title.required=true
     score.type='number'
     score.min=1
+    score.max=1000000000
     score.required=true
     score.placeholder='任务积分，例如 10、50 或 90'
     const selected=picker(form)
@@ -208,6 +213,7 @@ async function draw(){
     }
     else if(!publisher&&(!j.assignee_id||j.assignee_id===me.github_id)&&(j.state==='open'||(j.state==='submitted'&&j.worker===me.account))){
       const pr=el(actions,'input')
+      pr.setAttribute('aria-label','PR 编号')
       pr.placeholder='PR 编号'
       pr.type='number'
       pr.min=1
@@ -215,21 +221,117 @@ async function draw(){
     }
   }
 }
-async function refresh(){
-  projects=await api('repos')
-  if(storage.fhKey){
-    ;[me,apps,jobs,proposals,contributions]=await Promise.all(['me','applications','tasks','proposals','contributions'].map(k=>api(k)))
-    $('intro').textContent='GitHub ID '+me.github_id
-    $('login').textContent='退出登录'
-  }
-  $('proposal').hidden=!me
+const projectName=repo=>({'tongmd/agentMarket':'Fairhand','tongmd/ulemii':'Ulemii','tongmd/eidos':'Eidos','tongmd/bigsleep':'BigSleep','tongmd/multiDrive':'multiDrive'})[repo]||repo.split('/').pop()
+async function chooseProject(repo,task){
+  storage.fhRepo=repo
+  $('repo').value=repo
+  await draw()
+  const target=(task&&$(task))||$('workspace')
+  target.scrollIntoView({block:'start'})
+  const control=target.querySelector('button, input, select')||$('repo')
+  control.focus({preventScroll:true})
+}
+function renderProjects(){
+  const box=$('project-list')
+  box.replaceChildren()
+  $('project-status').textContent=projects.length?'':'暂无已通过审核的项目。'
   $('repo').replaceChildren()
+  $('repo').disabled=!projects.length
   for(const p of projects){
-    const name=({'tongmd/agentMarket':'Fairhand','tongmd/ulemii':'Ulemii','tongmd/eidos':'Eidos','tongmd/bigsleep':'BigSleep'})[p.repo]||p.repo
-    const opt=new Option(name,p.repo)
+    const opt=new Option(projectName(p.repo),p.repo)
     $('repo').add(opt)
     if(storage.fhRepo===p.repo)opt.selected=true
+    const card=el(box,'article')
+    el(card,'h3',projectName(p.repo))
+    el(card,'p',p.repo)
+    const own=apps.find(a=>a.repo===p.repo&&a.uid===me?.github_id)
+    const joined=me&&(me.github_id===p.owner_id||own?.status==='approved')
+    button(card,joined?'进入项目':own?.status==='pending'?'查看申请进度':'了解 / 申请加入',()=>chooseProject(p.repo))
   }
+}
+function renderLiveTasks(){
+  const box=$('live-tasks')
+  box.replaceChildren()
+  $('live-updated').textContent=''
+  if(!me){
+    $('live-task-status').textContent='登录并获批加入项目后，可查看该项目的开放任务。'
+    return
+  }
+  const rows=jobs.filter(j=>j.state==='open')
+  $('live-task-status').textContent=rows.length?'仅展示你有权查看的项目；已指派任务仅限指定成员提交。':'你已加入的项目暂无开放任务。也可以选择下方项目申请加入。'
+  $('live-updated').textContent='刚刚更新 · 每 30 秒刷新'
+  for(const j of rows.slice(0,6)){
+    const card=el(box,'article')
+    const meta=el(card,'div','','section-heading')
+    el(meta,'p',projectName(j.repo))
+    el(meta,'span',j.credits+' 积分','points')
+    const title=el(card,'h3',j.title,'task-title')
+    title.title=j.title
+    el(card,'p',j.assignee_id===me.github_id?'指派给我':j.assignee_id?'已指派成员':'开放提交')
+    button(card,'查看任务',()=>chooseProject(j.repo,j.id))
+  }
+  if(rows.length>6)el(box,'p','显示最新 6 项；在项目工作区查看全部任务。')
+}
+async function loadProjects(){
+  $('project-list').setAttribute('aria-busy','true')
+  try{
+    projects=await api('repos')
+    renderProjects()
+  }catch(err){
+    projects=[]
+    renderProjects()
+    $('project-status').textContent='项目加载失败，请点击“刷新列表”重试。'
+    $('detail').replaceChildren()
+    $('tasks').replaceChildren()
+    $('tasks').hidden=true
+    throw err
+  }finally{$('project-list').setAttribute('aria-busy','false')}
+}
+function taskError(){
+  $('live-tasks').replaceChildren()
+  $('live-updated').textContent=''
+  $('live-task-status').textContent='任务加载失败，请点击“刷新列表”重试。'
+}
+let refreshVersion=0
+async function refresh(){
+  const version=++refreshVersion
+  await loadProjects()
+  if(storage.fhKey){
+    $('live-task-status').textContent='正在加载可见任务…'
+    $('live-tasks').setAttribute('aria-busy','true')
+    try{
+      const data=await Promise.all(['me','applications','tasks','proposals','contributions'].map(k=>api(k)))
+      if(version!==refreshVersion)return
+      ;[me,apps,jobs,proposals,contributions]=data
+      $('intro').textContent='GitHub ID '+me.github_id
+      $('login').textContent='退出登录'
+    }catch(err){
+      taskError()
+      if(!storage.fhKey){
+        me=undefined;apps=[];jobs=[];proposals=[];contributions=[]
+        $('login').textContent='GitHub 登录'
+        $('intro').textContent='登录已过期，请重新登录。'
+        renderLiveTasks()
+        $('proposal').hidden=true
+        $('proposal-login').hidden=false
+        $('inbox').hidden=true
+        $('proposals').replaceChildren()
+        renderProjects()
+        await draw()
+      }
+      throw err
+    }finally{$('live-tasks').setAttribute('aria-busy','false')}
+  }else{
+    const expired=!!me
+    me=undefined;apps=[];jobs=[];proposals=[];contributions=[]
+    $('login').textContent='GitHub 登录'
+    if(expired)$('intro').textContent='登录已过期，请重新登录。'
+    $('inbox').hidden=true
+  }
+  $('proposal').hidden=!me
+  $('proposal-login').hidden=!!me
+  renderProjects()
+  renderLiveTasks()
   await Promise.all([draw(),inbox()])
   $('proposals').replaceChildren()
   for(const p of proposals){
@@ -240,6 +342,51 @@ async function refresh(){
       button(row,label,()=>change('proposals',{action,repo:p.repo}))
   }
 }
+let livePending=false
+async function updateLive(){
+  if(livePending)return
+  livePending=true
+  const version=refreshVersion
+  try{
+    // Poll only the feed: never rebuild a publication form while it is being edited.
+    if(me){
+      try{
+        const latest=await api('tasks')
+        if(version!==refreshVersion)return
+        jobs=latest
+        renderLiveTasks()
+      }catch(err){
+        if(version!==refreshVersion)return
+        taskError()
+        if(!storage.fhKey)await refresh()
+      }
+    }
+  }finally{livePending=false}
+}
+let copyTimer
+async function copyPrompt(){
+  const buttons=document.querySelectorAll('[data-copy-prompt]')
+  try{
+    await navigator.clipboard.writeText($('prompt').textContent)
+    clearTimeout(copyTimer)
+    for(const b of buttons){b.dataset.label||=b.textContent;b.textContent='已复制 ✓'}
+    $('copy-status').textContent='已复制，粘贴给 Codex / Muse 即可开始。'
+    copyTimer=setTimeout(()=>{for(const b of buttons)b.textContent=b.dataset.label},3000)
+  }catch{
+    clearTimeout(copyTimer)
+    for(const b of buttons)if(b.dataset.label)b.textContent=b.dataset.label
+    $('quick-start').scrollIntoView({block:'start'})
+    const range=document.createRange()
+    range.selectNodeContents($('prompt'))
+    const selection=window.getSelection()
+    selection.removeAllRanges()
+    selection.addRange(range)
+    $('prompt').focus({preventScroll:true})
+    $('copy-status').textContent='浏览器未允许复制，已选中提示词。请长按复制，或按 Ctrl/Cmd+C。'
+  }
+}
+for(const b of document.querySelectorAll('[data-copy-prompt]'))b.onclick=copyPrompt
+$('refresh-live').onclick=safe(refresh)
 $('login').onclick=safe(sign)
 $('repo').onchange=()=>{storage.fhRepo=$('repo').value;draw().catch(e=>notice(e.message))}
 $('proposal').onsubmit=safe(async()=>{
@@ -257,6 +404,7 @@ async function init(){
   }
   await refresh()
 }
-setInterval(()=>{if(!document.hidden)inbox().catch(()=>{})},30000)
-document.addEventListener("visibilitychange",()=>{if(!document.hidden)inbox().catch(()=>{})})
-init().catch(e=>{notice(e.message);if(!storage.fhKey)refresh().catch(()=>{})})
+function poll(){if(!document.hidden){inbox().catch(()=>{});updateLive().catch(()=>{})}}
+setInterval(poll,30000)
+document.addEventListener('visibilitychange',poll)
+init().catch(e=>notice(e.message))

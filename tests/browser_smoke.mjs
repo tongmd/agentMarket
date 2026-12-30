@@ -5,6 +5,7 @@
  * BROWSER_NO_SANDBOX=1 is reserved for the isolated CI fixture.
  */
 import assert from "node:assert/strict";
+import { testCommunityHomepage } from "./community_homepage.mjs";
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { mkdtemp, readFile, writeFile, rm, mkdir } from "node:fs/promises";
@@ -474,6 +475,7 @@ try {
   console.log(
     "PASS no persistent browser credentials, logout clears data, no JavaScript errors",
   );
+  await testCommunityHomepage(page, base, credentials);
   const community = async key => {
     await page.evaluate(value => {
       sessionStorage.fhKey = value;
@@ -490,7 +492,7 @@ try {
   await page.type("#tasks form input:first-child","Build on macOS");
   await page.type('#tasks form input[type="number"]',"30");
   await page.click("#tasks form button");
-  await page.waitForSelector("#tasks article[id]");
+  await page.waitForFunction(() => document.querySelector("#tasks").textContent.includes("Build on macOS"));
   await community(credentials.member);
   await page.waitForSelector("#inbox article",{visible:true});
   assert.match(await page.$eval("#inbox", el => el.textContent),/Build on macOS/);

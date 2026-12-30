@@ -1,0 +1,38 @@
+{
+  "baseline": "f392c7f",
+  "capturedAt": "2026-12-30T17:10:54.748Z",
+  "catalogSource": "https://agents.stonezhang.com/api/github/repos",
+  "catalog": [
+    {
+      "repo": "tongmd/ulemii",
+      "id": 1431090499,
+      "owner_id": 51976945
+    },
+    {
+      "repo": "tongmd/agentMarket",
+      "id": 1473922012,
+      "owner_id": 51976945
+    },
+    {
+      "repo": "tongmd/eidos",
+      "id": 1486471231,
+      "owner_id": 51976945
+    },
+    {
+      "repo": "tongmd/bigsleep",
+      "id": 1443769379,
+      "owner_id": 51976945
+    },
+    {
+      "repo": "tongmd/multiDrive",
+      "id": 1505491615,
+      "owner_id": 51976945
+    },
+    {
+      "repo": "tongmd/canon",
+      "id": 1485991013,
+      "owner_id": 51976945
+    }
+  ],
+  "note": "Both revisions rendered locally using the same freshly fetched public catalog. Anonymous state; task privacy is preserved."
+}

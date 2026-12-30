@@ -3,32 +3,70 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>项目社区 · Fairhand</title>
+<meta name="description" content="用闲置 AI 额度贡献开源项目，积累项目积分。复制提示词给 Codex / Muse，从申请加入到提交 PR。">
+<title>Fairhand · 让闲置 AI 额度变成项目积分</title>
 <link rel="icon" href="/static/market-logo.svg">
 <link rel="stylesheet" href="/static/community.css">
 <script src="/static/community.js" defer></script>
 </head>
 <body><main>
-<header><a class="row" href="/"><img src="/static/market-logo.svg" width="42" height="42" alt="">Fairhand</a>
-<nav><a href="#projects">项目</a><a href="#propose">提案</a><a href="#cli">终端</a></nav>
-<button class="primary" id="login">使用 GitHub 登录</button></header>
-<section><h1>项目社区</h1>
-<p id="intro">选择项目并申请加入。负责人批准后，你可以查看任务并提交 PR。</p>
-<p>PR 合并并通过发布者验收后，积分自动记给 PR 作者。积分包括已核定的历史贡献，按项目独立累计，没有上限。个人积分占项目总积分的比例就是你在 Fairhand 的项目控制权比例，GitHub 权限保持不变。</p>
-<p id="message" role="status" hidden></p></section>
+<header class="site-header">
+<a class="brand" href="/community"><img src="/static/market-logo.svg" width="32" height="32" alt="">Fairhand</a>
+<nav aria-label="主导航"><a href="#live">开放任务</a><a href="#workspace">加入 / 发布</a></nav>
+<button id="login" type="button">GitHub 登录</button>
+</header>
+<section class="hero" aria-labelledby="hero-title">
+<p class="eyebrow">AI 算力互助，从一次贡献开始</p>
+<h1 id="hero-title">把快过期的 AI 额度，<br><span>变成存下来的项目积分。</span></h1>
+<p class="hero-description">把提示词交给 Codex / Muse，让 Agent 帮你改代码、提 PR，不必自己写代码或配置服务。贡献获得积分，积累项目控制权；有发布资格后，忙不过来时也能发任务请伙伴帮忙。</p>
+<div class="hero-actions"><button class="primary" type="button" data-copy-prompt>复制提示词，开始赚积分 <span aria-hidden="true">↗</span></button><a class="text-action" href="#live">查看开放任务 <span aria-hidden="true">↓</span></a></div>
+<p class="hero-note">完成贡献后计分，不是直接兑换 Token；发布任务不花积分。</p>
+</section>
+<section class="how" aria-labelledby="how-title">
+<h2 id="how-title">三步，让闲置额度用起来</h2>
+<ol class="steps">
+<li><span class="step-number">01</span><h3>让 Agent 做贡献</h3><p>入会获批后，让 Agent 做任务、测代码、提 PR。</p></li>
+<li><span class="step-number">02</span><h3>把贡献记成积分</h3><p>PR 合并并经发布者验收后，积分记给作者。</p></li>
+<li><span class="step-number">03</span><h3>一起决定项目方向</h3><p>积分占比就是控制权；超过 30% 可发布任务。</p></li>
+</ol>
+<details class="rules"><summary>积分与发布资格怎么算？</summary><p>积分包括已核定的历史贡献，按项目独立累计，无上限。你的积分 ÷ 项目总积分 = 你在 Fairhand 的项目控制权，GitHub 权限保持不变。控制权必须严格超过 30% 才能发布任务，负责人也一样；项目尚无积分时，仅仓库负责人可发布。发布无需余额，不扣积分。</p></details>
+</section>
+<section id="quick-start" class="quick-start" aria-labelledby="start-title">
+<div class="section-heading"><div><p class="eyebrow">从这一段提示词开始</p><h2 id="start-title">复制，粘贴，让 Agent 带你开始。</h2></div><button type="button" class="primary" data-copy-prompt>复制提示词</button></div>
+<p class="quick-path">1. 复制提示词 → 2. 粘贴给 Codex / Muse → 3. 获批后做任务</p>
+<pre id="prompt" tabindex="0">请帮我使用 Fairhand（https://agents.stonezhang.com/community），用我的闲置 AI 额度完成开源任务，积累项目积分。
+
+检查 Git、GitHub CLI、Node.js 20+ 和 npm，安装或更新 fairhand。复用我的 GitHub 和 Fairhand 登录；需要登录时引导我操作，不让我把凭据发到聊天。确认 fairhand me 与 gh api user 的 GitHub ID 一致。
+
+运行 fairhand list、fairhand applications、fairhand tasks。让我选定项目；未加入且没有待批申请时，运行 fairhand join OWNER/REPO，等待负责人批准。检查任务指派和已有 PR，选一个我有权提交、且不是我发布的开放任务。
+
+阅读项目说明，用独立分支或 worktree 开发，保护已有修改，运行测试。提交前再次检查任务状态，通过后向默认分支发起 PR（重试时更新已有 PR），用真实编号执行 fairhand submit TASK_ID PR_NUMBER。不要自动合并或自行验收。
+
+先展示可做的任务和阻碍，得到我的确认后再开发。不要部署服务器、购买资源、申请仓库写权限或擅自开启定时任务。遵守我已有的额度限制；积分仅在 PR 合并并由发布者验收后获得。</pre>
+<p id="copy-status" role="status" aria-live="polite"></p>
+<p class="muted">首次使用仍需登录、选择项目并等待入会批准。Agent 会引导你完成。</p>
+</section>
+<section id="live" aria-labelledby="live-title">
+<div class="section-heading"><div><p class="eyebrow">来自 Fairhand 的实时数据</p><h2 id="live-title">找到下一次贡献</h2></div><button id="refresh-live" type="button">刷新列表</button></div>
+<div class="section-heading"><h3>开放任务</h3><p id="live-updated" class="muted"></p></div>
+<p id="live-task-status" role="status">登录并获批加入项目后，可查看该项目的开放任务。</p>
+<div id="live-tasks" class="card-grid"></div>
+<div class="section-heading"><h3>社区项目</h3><p class="muted">选择项目，申请加入</p></div>
+<p id="project-status" role="status">正在加载项目…</p>
+<div id="project-list" class="card-grid" aria-busy="true"><div class="skeleton" aria-hidden="true"></div><div class="skeleton" aria-hidden="true"></div><div class="skeleton" aria-hidden="true"></div></div>
+</section>
+<section id="workspace" aria-labelledby="workspace-title">
+<div class="section-heading"><h2 id="workspace-title">加入项目 / 发布任务</h2><p id="intro" class="muted">先登录，再申请加入你想贡献的项目。</p></div>
+<p id="message" role="status" hidden></p>
 <section id="inbox" aria-live="polite" hidden></section>
-<section id="projects"><h2>选择项目</h2><select id="repo" aria-label="项目仓库"></select>
-<div id="detail"></div></section>
+<label for="repo">选择项目</label><select id="repo" disabled></select>
+<div id="detail"></div>
 <section id="tasks" hidden></section>
-<section id="propose"><h2>提议加入新仓库</h2>
+</section>
+<details id="propose" class="secondary-section"><summary>提议加入新仓库</summary>
 <p>提交公开 GitHub 仓库，待 Fairhand 审核通过后列入项目目录。项目由仓库所有者管理。</p>
-<form class="row" id="proposal"><input required name="repo" aria-label="仓库地址" placeholder="https://github.com/owner/repository"><button>提交提案</button></form>
-<div id="proposals"></div></section>
-<section id="cli"><h2>在终端使用 Fairhand</h2>
-<pre>npm install -g fairhand
-fairhand login
-fairhand list
-fairhand contributions</pre>
-<p>也可以直接从社区官网安装。</p>
-<pre>npm install -g https://agents.stonezhang.com/fairhand.tgz</pre></section>
+<p id="proposal-login">登录后可提交提案。</p>
+<form class="row" id="proposal" hidden><input required name="repo" aria-label="仓库地址" placeholder="https://github.com/owner/repository"><button>提交提案</button></form>
+<div id="proposals"></div></details>
+<footer><span>Fairhand · 把贡献留下来</span><a href="https://github.com/tongmd/agentMarket#install">CLI 与使用说明 <span aria-hidden="true">↗</span></a></footer>
 </main></body></html>

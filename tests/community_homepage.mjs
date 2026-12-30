@@ -1,0 +1,149 @@
+/** Homepage flows use the smoke test's disposable API and synthetic identities only. */
+import assert from 'node:assert/strict';
+
+export async function testCommunityHomepage(page, base, credentials) {
+  const goto = async key => {
+    await page.goto(base);
+    await page.evaluate(value => {
+      sessionStorage.clear();
+      if (value) sessionStorage.fhKey = value;
+      sessionStorage.fhRepo = 'tongmd/ulemii';
+    }, key);
+    await page.goto(base + '/community', {waitUntil: 'networkidle0'});
+  };
+  const text = selector => page.$eval(selector, n => n.textContent);
+  const click = async (selector, label) => page.$$eval(selector, (nodes, label) => {
+    const button = nodes.find(n => n.textContent === label);
+    if (!button) throw Error('Missing control: ' + label);
+    button.click();
+  }, label);
+  let responseOverride;
+  let loginURL;
+  await page.setRequestInterception(true);
+  const intercept = async request => {
+    if (request.url().startsWith('https://app.ulemii.com/auth/github')) {
+      loginURL = new URL(request.url());
+      return request.respond({status: 200, contentType: 'text/html', body: '<p>Local OAuth navigation fixture</p>'});
+    }
+    const override = responseOverride?.(new URL(request.url()));
+    if (override) {
+      if (override.delay) await new Promise(r => setTimeout(r, override.delay));
+      return request.respond({status: override.status || 200, contentType: 'application/json', body: JSON.stringify(override.body)});
+    }
+    return request.continue();
+  };
+  page.on('request', intercept);
+  try {
+    await goto();
+    assert.match(await text('#live-task-status'), /登录并获批/);
+    assert.equal(await page.$$eval('#live-tasks article', n => n.length), 0);
+    assert((await page.$$eval('#project-list article', n => n.length)) > 0);
+    assert.equal(await page.$('#publish-task'), null);
+    assert.equal(await page.$eval('#proposal', n => n.hidden), true);
+
+    // Check the complete hero, including the primary action, at narrow first-fold sizes.
+    for (const [width, height] of [[320, 640], [375, 667], [390, 844], [1440, 1000]]) {
+      await page.setViewport({width, height});
+      await page.evaluate(() => window.scrollTo(0, 0));
+      const layout = await page.evaluate(() => ({
+        right: document.documentElement.scrollWidth,
+        viewport: innerWidth,
+        actionBottom: document.querySelector('.hero [data-copy-prompt]').getBoundingClientRect().bottom,
+        title: document.querySelector('h1').getBoundingClientRect().top,
+        targets: [...document.querySelectorAll('.hero button, .site-header button, .site-header nav a')].map(n => n.getBoundingClientRect().height),
+      }));
+      assert(layout.right <= layout.viewport, `Horizontal overflow at ${width}px`);
+      assert(layout.actionBottom <= height, `Hero CTA below first fold at ${width}×${height}: ${layout.actionBottom}`);
+      assert(layout.title >= 0);
+      assert(layout.targets.every(h => h >= 44));
+    }
+    await page.browserContext().overridePermissions(base, ['clipboard-read', 'clipboard-sanitized-write']);
+    await page.click('.hero [data-copy-prompt]');
+    await page.waitForFunction(() => document.querySelector('.hero [data-copy-prompt]').textContent.includes('已复制'));
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), await text('#prompt'));
+    await page.evaluate(() => Object.defineProperty(navigator.clipboard, 'writeText', {configurable: true, value: async () => {throw Error('denied');}}));
+    await page.click('#quick-start [data-copy-prompt]');
+    await page.waitForFunction(() => document.querySelector('#copy-status').textContent.includes('未允许复制'));
+    assert.equal(await page.evaluate(() => getSelection().toString()), await text('#prompt'));
+    await page.evaluate(() => document.querySelector('#login').click());
+    await page.waitForFunction(() => location.hostname === 'app.ulemii.com');
+    assert.equal(loginURL.searchParams.get('next'), '/fairhand-web');
+    assert.match(loginURL.searchParams.get('challenge'), /^[a-f0-9]{64}$/);
+    console.log('PASS homepage first fold (320/375/390/1440), touch targets, copy/fallback and GitHub login navigation');
+
+    // Delayed/failed/empty public API responses must never become sample cards.
+    responseOverride = url => url.pathname === '/api/github/repos' && {delay: 800, body: []};
+    await page.goto(base + '/community', {waitUntil: 'domcontentloaded'});
+    await page.waitForSelector('#project-list[aria-busy="true"] .skeleton');
+    await page.waitForFunction(() => document.querySelector('#project-status').textContent.includes('暂无'));
+    assert.equal(await page.$$eval('#project-list article', n => n.length), 0);
+    assert.equal(await page.$eval('#repo', n => n.disabled), true);
+    responseOverride = url => url.pathname === '/api/github/repos' && {status: 503, body: {detail: 'Fixture offline'}};
+    await page.click('#refresh-live');
+    await page.waitForFunction(() => document.querySelector('#project-status').textContent.includes('加载失败'));
+    assert.equal(await page.$$eval('#project-list article', n => n.length), 0);
+    responseOverride = undefined;
+    await page.click('#refresh-live');
+    await page.waitForSelector('#project-list article');
+
+    await goto(credentials.member);
+    assert.match(await text('#live-task-status'), /暂无开放任务/);
+    await page.select('#repo', 'tongmd/eidos');
+    await page.waitForFunction(() => document.querySelector('#detail').textContent.includes('申请加入'));
+    await click('#detail button', '申请加入');
+    await page.waitForFunction(() => document.querySelector('#detail').textContent.includes('等待负责人审批'));
+    const membership = await page.evaluate(async () => (await (await fetch('/api/github/applications', {headers: {Authorization: 'Bearer ' + sessionStorage.fhKey}})).json()));
+    assert(membership.some(r => r.repo === 'tongmd/eidos' && r.status === 'pending'));
+    assert.equal(await page.$eval('#tasks', n => n.hidden), true);
+    console.log('PASS real API membership application, pending state, anonymous privacy, loading/empty/failure/retry');
+
+    await goto(credentials.owner);
+    assert(await page.$('#publish-task'), 'Zero-point project owner can publish');
+    // UI boundary fixtures complement test_github.py's real API threshold tests.
+    const ownerID = await page.evaluate(() => me.github_id);
+    let points = '30';
+    responseOverride = url => url.pathname === '/api/github/contributions' && {body: [{repo: 'tongmd/ulemii', github_id: ownerID, points, project_points: '100', prs: 0}]};
+    await page.click('#refresh-live');
+    await page.waitForFunction(() => document.querySelector('#tasks').textContent.includes('30.00%'));
+    assert.equal(await page.$('#publish-task'), null, 'Exactly 30% cannot publish, including the owner');
+    points = '31';
+    await page.click('#refresh-live');
+    await page.waitForSelector('#publish-task');
+    responseOverride = undefined;
+    await page.click('#refresh-live');
+    await page.waitForFunction(() => document.querySelector('#tasks').textContent.includes('项目尚无积分'));
+    await page.type('#publish-task input[aria-label="任务目标及验收条件"]', 'Homepage test <img src=x onerror=alert(1)>');
+    await page.type('#publish-task input[aria-label="任务积分"]', '60');
+    await page.evaluate(() => updateLive());
+    assert.match(await page.$eval('#publish-task input', n => n.value), /Homepage test/);
+    await page.click('#publish-task button');
+    await page.waitForSelector('#live-tasks article');
+    assert.match(await text('#live-tasks'), /60 积分/);
+    assert.match(await text('#live-tasks'), /<img src=x onerror=alert\(1\)>/);
+    assert.equal(await page.$('#live-tasks img'), null);
+    await click('#live-tasks button', '查看任务');
+    await page.waitForSelector('#tasks article[id]');
+    await goto(credentials.member);
+    assert.match(await text('#live-tasks'), /Homepage test/);
+    responseOverride = url => url.pathname === '/api/github/tasks' && {status: 503, body: {detail: 'Fixture offline'}};
+    await page.evaluate(() => updateLive());
+    assert.match(await text('#live-task-status'), /加载失败/);
+    assert.equal(await page.$$eval('#live-tasks article', n => n.length), 0);
+    responseOverride = undefined;
+    await page.evaluate(() => updateLive());
+    assert.match(await text('#live-tasks'), /Homepage test/);
+    responseOverride = url => url.pathname === '/api/github/tasks' && {status: 401, body: {detail: 'Expired fixture session'}};
+    await page.evaluate(() => updateLive());
+    assert.equal(await page.evaluate(() => sessionStorage.fhKey), undefined);
+    assert.match(await text('#login'), /GitHub 登录/);
+    assert.equal(await page.$eval('#tasks', n => n.hidden), true);
+    assert.equal(await page.$$eval('#live-tasks article', n => n.length), 0);
+    assert.equal(await page.$eval('#proposal', n => n.hidden), true);
+    console.log('PASS real publication/live task, exact >30% UI threshold, safe text, polling preserves forms, failures and expired session');
+  } finally {
+    responseOverride = undefined;
+    page.off('request', intercept);
+    await page.setRequestInterception(false);
+    await page.setViewport({width: 1440, height: 1000});
+  }
+}

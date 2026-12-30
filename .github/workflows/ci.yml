@@ -29,6 +29,8 @@ jobs:
       - name: Check console JavaScript
         run: |
           node --check src/agent_market/static/app.js
+          node --check src/agent_market/static/community.js
+          node --check tests/community_homepage.mjs
           node --check tests/browser_smoke.mjs
       - name: Test the Fairhand CLI offline
         run: node --test tests/fairhand.test.mjs

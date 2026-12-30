@@ -474,3 +474,72 @@ pre code {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Landing page: reuse the community palette and controls, with a compact mobile hero. */
+html { scroll-behavior: smooth; scroll-padding-top: 24px; }
+main { max-width: 1120px; padding: 20px 20px 48px; gap: 40px; }
+.site-header { gap: 8px; padding-bottom: 16px; }
+.brand { display: inline-flex; align-items: center; gap: 8px; color: var(--ink); font-weight: 700; font-size: 19px; min-height: 44px; }
+.site-header nav { order: 3; width: 100%; gap: 8px; }
+.site-header nav a { padding: 8px 12px; min-height: 44px; }
+button, a.primary, .text-action, summary, select, input { min-height: 44px; }
+.hero { gap: 20px; padding: 4px 0 12px; }
+.eyebrow { color: var(--primary); font-size: 13px; font-weight: 600; letter-spacing: .04em; }
+.hero h1 { font-size: clamp(28px, 4.3vw, 52px); line-height: 1.25; letter-spacing: -.035em; }
+.hero h1 span { color: var(--primary); }
+.hero-description { max-width: 660px; font-size: 16px; line-height: 1.7; }
+.hero-actions { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; }
+.hero-actions .primary { min-height: 48px; padding-inline: 24px; }
+.text-action { display: inline-flex; gap: 12px; align-items: center; }
+.hero-note, .muted { color: var(--ink-secondary); font-size: 13px; }
+h3 { margin: 0; font-size: 18px; line-height: 1.5; overflow-wrap: anywhere; }
+.steps { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; }
+.steps li { background: var(--surface-soft); border-radius: var(--radius-lg); padding: 22px; }
+.step-number { display: block; color: var(--primary); font-size: 13px; font-weight: 600; margin-bottom: 14px; }
+.steps p { margin-top: 6px; font-size: 14px; line-height: 1.6; }
+summary { display: flex; align-items: center; gap: 10px; cursor: pointer; color: var(--ink-secondary); font-size: 14px; }
+summary::before { content: '+'; color: var(--primary); font-size: 20px; }
+details[open] > summary::before { content: '−'; }
+summary:focus-visible, pre:focus-visible { outline: 2px solid var(--primary); outline-offset: 4px; }
+details > p { margin-top: 10px; font-size: 14px; }
+.section-heading { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center; }
+.section-heading .eyebrow { margin-bottom: 6px; }
+main > .quick-start { border: 0; padding: 24px; border-radius: var(--radius-xl); background: var(--surface-soft); }
+.quick-start h2 { font-size: clamp(22px, 3vw, 28px); }
+.quick-path { font-size: 14px; }
+.quick-start pre { background: var(--canvas); max-height: 290px; overflow: auto; font-size: 13px; line-height: 1.8; }
+#copy-status:empty { display: none; }
+#copy-status { color: var(--primary); font-size: 14px; }
+.card-grid { display: grid; gap: 12px; }
+.card-grid:empty { display: none; }
+.card-grid article { padding: 22px; gap: 12px; justify-content: space-between; }
+.card-grid h3 { font-size: 17px; }
+.card-grid .task-title { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.card-grid p { font-size: 13px; }
+.card-grid button { align-self: flex-start; }
+.points { color: var(--primary); font-weight: 600; font-size: 15px; }
+#live-task-status, #project-status { font-size: 14px; }
+.skeleton { height: 140px; border-radius: var(--radius-lg); background: var(--surface-soft); }
+#workspace label { font-size: 14px; color: var(--ink-secondary); }
+#message { padding: 12px 16px; border-radius: var(--radius-sm); background: var(--surface-soft); }
+#tasks { margin-top: 12px; }
+.secondary-section { border-top: 1px solid var(--hairline); padding-top: 20px; }
+.secondary-section form { margin-top: 16px; }
+footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; color: var(--ink-secondary); font-size: 13px; }
+footer a { min-height: 44px; display: inline-flex; align-items: center; }
+@media (min-width: 700px) {
+  main { padding: 28px 32px 64px; gap: 48px; }
+  .site-header nav { order: 0; width: auto; }
+  .hero { padding: 24px 0 16px; gap: 24px; }
+  .hero-description { font-size: 18px; }
+  .steps, .card-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  main > .quick-start { padding: 32px; }
+}
+@media (max-width: 380px) {
+  main { padding-inline: 16px; gap: 28px; }
+  .hero { gap: 14px; }
+  .hero h1 { font-size: 26px; }
+  .hero-description { font-size: 15px; }
+  main > .quick-start { padding: 20px; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
