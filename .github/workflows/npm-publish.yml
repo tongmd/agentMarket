@@ -1,0 +1,73 @@
+name: Publish Fairhand to npm
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'cli/**'
+      - '.github/workflows/npm-publish.yml'
+      - 'deploy/npm-release.mjs'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fairhand-npm
+  cancel-in-progress: false
+
+jobs:
+  test:
+    if: github.repository == 'tongmd/agentMarket' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test tests/fairhand.test.mjs tests/npm-release.test.mjs
+
+  publish:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: npm-fairhand
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Prepare a stable release only for new package contents
+        id: release
+        run: node deploy/npm-release.mjs
+      - name: Publish the tested archive with npm trusted publishing
+        if: steps.release.outputs.version != ''
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          npm publish "fairhand-$VERSION.tgz" --registry=https://registry.npmjs.org --ignore-scripts --access public --tag latest --provenance
+      - name: Verify the registry and installed binary
+        if: steps.release.outputs.version != ''
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          set -euo pipefail
+          for retry in {1..12}; do
+            if [[ "$(npm view fairhand@latest version --prefer-online)" == "$VERSION" ]]; then
+              npm install --prefix "$RUNNER_TEMP/check" --ignore-scripts --no-audit --no-fund "fairhand@$VERSION"
+              test "$("$RUNNER_TEMP/check/node_modules/.bin/fairhand" --version)" = "$VERSION"
+              exit 0
+            fi
+            sleep 5
+          done
+          exit 1
