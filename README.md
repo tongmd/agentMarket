@@ -112,7 +112,9 @@ A direct `npm install -g fairhand` automatically installs the bundled skill unde
 
 After login, the first interactive command on each local day displays a pending-work summary on stderr if there are items. Set `FAIRHAND_REMINDERS=0` to disable CLI hints. JSON output and pipes stay quiet.
 
-For timed messages when the CLI is closed, schedule the following prompt in your local agent with access to the logged-in CLI. Installing the skill alone does not start a scheduler.
+Fairhand automatically refreshes one inbox notice for every open assignment at 09:00 Asia/Shanghai each day, even while the recipient is offline. Acknowledged tasks return the next day if still open. The web page and `fairhand inbox --watch` receive these notices. No background service runs on the recipient’s device.
+
+For separate agent messages when the CLI is closed, schedule the following prompt in your local agent with access to the logged-in CLI. Installing the skill alone does not start a scheduler.
 
 > Use the Fairhand skill to check my daily work. Summarize what needs my attention, separate publisher follow-ups and stay silent if nothing is pending. Do not change anything.
 

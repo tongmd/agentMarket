@@ -1,5 +1,7 @@
 """HTTP boundary: typed inputs, bearer authentication, atomic idempotent commands."""
 
+import asyncio
+import logging
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -71,12 +73,28 @@ class SecureHeaders:
 def create_app(db_path: str | None = None, *, market: Market | None = None) -> FastAPI:
     market = market or Market(db_path or os.environ.get("AGENT_MARKET_DB", "market.db"))
 
+    async def reminder_loop(stopped):
+        while not stopped.is_set():
+            try:
+                await asyncio.wait_for(stopped.wait(), timeout=60)
+                break
+            except TimeoutError:
+                pass
+            try:
+                await run_in_threadpool(remind_assignments, market)
+            except Exception:
+                logging.getLogger(__name__).exception("Fairhand daily reminder failed, retrying")
+
     @asynccontextmanager
     async def lifespan(app):
         await run_in_threadpool(market.store.start)
+        stopped = asyncio.Event()
+        reminders = asyncio.create_task(reminder_loop(stopped))
         try:
             yield
         finally:
+            stopped.set()
+            await reminders
             await run_in_threadpool(market.store.close)
 
     app = FastAPI(
@@ -86,7 +104,8 @@ def create_app(db_path: str | None = None, *, market: Market | None = None) -> F
         lifespan=lifespan,
     )
     app.state.market = market
-    from .github import install
+    from .github import install, remind_assignments
+
     install(app, market)
     app.add_middleware(BodyLimit)
     app.add_middleware(SecureHeaders)

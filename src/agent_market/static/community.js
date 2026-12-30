@@ -89,7 +89,7 @@ async function inbox(){
   box.hidden=!rows.length
   box.replaceChildren()
   if(!rows.length)return
-  el(box,'h2','新指派给我的任务 · '+rows.length)
+  el(box,'h2','指派给我的待办 · '+rows.length)
   for(const {id,task} of rows){
     const item=el(box,'article','','row')
     el(item,'span',task.repo+' · '+task.title+' · '+task.credits+' 积分')

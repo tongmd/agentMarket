@@ -412,3 +412,35 @@ def test_task_assignment(community):
     assert assign(444).is_success
     review(client, owner, task, "cancel")
     assert not inbox(444)
+
+
+def test_daily_assignment_inbox(community):
+    client, auth, _ = community
+    market = client.app.state.market
+    join(client, auth, 333)
+    owner = auth[gh.ADMIN]
+    body = dict(repo=REPO, credits=40, title="Port", request_id=str(uuid4()), assignee_id=333)
+    task = client.post(API + "/tasks", headers=owner, json=body).json()["id"]
+
+    def inbox():
+        return client.get(API + "/inbox", headers=auth[333]).json()
+
+    def read(n):
+        client.post(f"{API}/inbox/{n}/read", headers=auth[333])
+
+    read(inbox()[0]["id"])
+    assert gh.remind_assignments(market) == 0 and not inbox()
+    start = market.clock() + 3600
+    market.clock = lambda: start
+    with ThreadPoolExecutor(12) as pool:
+        assert sum(pool.map(lambda _: gh.remind_assignments(market), range(32))) == 1
+    old = inbox()[0]["id"]
+    market.clock = lambda: start + 86400
+    assert gh.remind_assignments(market) == 1
+    read(old)
+    assert len(inbox()) == 1
+    read(inbox()[0]["id"])
+    assert gh.remind_assignments(market) == 0 and not inbox()
+    review(client, owner, task, "cancel")
+    market.clock = lambda: start + 172800
+    assert gh.remind_assignments(market) == 0 and not inbox()

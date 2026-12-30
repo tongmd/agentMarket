@@ -5,7 +5,7 @@ import secrets
 from fastapi.responses import FileResponse
 import re
 import hashlib
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Literal
 from uuid import UUID
@@ -356,6 +356,31 @@ def review(market, user, task, body):
     return write(market.store, op)
 
 
+def remind_assignments(market):
+    """One live notice per open assignment, even across workers and restarts."""
+    now = datetime.fromtimestamp(market.clock(), timezone(timedelta(hours=8)))
+    if now.hour < 9:
+        return 0
+    day = now.date().isoformat()
+    with market.store.read() as c:
+        if c.execute("SELECT 1 FROM fh_daily WHERE day=?", (day,)).fetchone():
+            return 0
+
+    def op(c):
+        if not c.execute("INSERT OR IGNORE INTO fh_daily VALUES(?)", (day,)).rowcount:
+            return 0
+        # Rotating the notification ID wakes watchers without stacking duplicates.
+        return c.execute(
+            """INSERT INTO fh_inbox(id,uid,task)
+               SELECT lower(hex(randomblob(16))),json_extract(data,'$.assignee_id'),id
+               FROM fh_jobs WHERE json_extract(data,'$.state')='open'
+               AND json_extract(data,'$.assignee_id') IS NOT NULL
+               ON CONFLICT(task) DO UPDATE SET id=excluded.id,uid=excluded.uid"""
+        ).rowcount
+
+    return write(market.store, op)
+
+
 def install(app, market):
     with market.store.transaction() as c:
         c.execute("CREATE TABLE IF NOT EXISTS fh_sessions(hash TEXT PRIMARY KEY,uid INTEGER,expires REAL)")
@@ -371,6 +396,7 @@ def install(app, market):
             "CREATE TABLE IF NOT EXISTS fh_tags(repo TEXT,uid INTEGER,tag TEXT,PRIMARY KEY(repo,uid,tag))"
         )
         c.execute("CREATE TABLE IF NOT EXISTS fh_inbox(id TEXT PRIMARY KEY,uid INTEGER,task TEXT UNIQUE)")
+        c.execute("CREATE TABLE IF NOT EXISTS fh_daily(day TEXT PRIMARY KEY)")
         c.execute("CREATE INDEX IF NOT EXISTS fh_recipient ON fh_inbox(uid)")
         c.execute("CREATE TABLE IF NOT EXISTS fh_jobs(id TEXT PRIMARY KEY,data TEXT NOT NULL)")
         c.execute(
