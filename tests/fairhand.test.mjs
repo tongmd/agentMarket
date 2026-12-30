@@ -272,3 +272,26 @@ test("bundled skill installs twice without overwriting user edits", t => {
   writeFileSync(join(home,".agents","skills","fairhand","SKILL.md"),"custom");
   assert.equal(install().status,1);
 });
+
+test("only direct global installs set up skills", async () => {
+  const {globalInstall}=await import("../cli/skill.mjs");
+  const env={npm_config_global:"true"};
+  const path=join(tmpdir(),"node_modules","fairhand");
+  assert.equal(globalInstall(env,path),true);
+  for(const flags of [{CI:"true"},{FAIRHAND_AUTO_SKILL:"0"},{npm_config_global:"false"}])
+    assert.equal(globalInstall({...env,...flags},path),false);
+  assert.equal(globalInstall(env,join(path,"node_modules","fairhand")),false);
+});
+
+test("daily reminders are once per day per user, only after successful queries", async t => {
+  const {dailyHint}=await import("../cli/daily.mjs");
+  const dir=login(t), today=new Date(2026,0,31), tomorrow=new Date(2026,1,1);
+  const hint=(uid=1,date=today)=>dailyHint(dir,uid,async()=>[{action:"review"}],date);
+  await assert.rejects(dailyHint(dir,1,async()=>{throw Error("offline")},today));
+  const burst=await Promise.all(Array.from({length:32},()=>hint()));
+  assert.equal(burst.filter(Boolean).length,1);
+  assert.equal(await hint(),undefined);
+  assert.match(await hint(2),/review 1/);
+  assert.match(await hint(1,tomorrow),/review 1/);
+  assert.equal(await dailyHint(dir,3,async()=>[],today),undefined);
+});

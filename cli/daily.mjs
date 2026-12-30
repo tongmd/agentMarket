@@ -1,3 +1,6 @@
+import {existsSync,writeFileSync,unlinkSync} from 'node:fs'
+import {join} from 'node:path'
+
 export function pending(me, tasks, applications, proposals) {
   const rows=[]
   for(const task of tasks){
@@ -18,4 +21,22 @@ export function pending(me, tasks, applications, proposals) {
     if(status==='pending')rows.push({action:'proposal',repo})
   }
   return rows
+}
+
+export async function dailyHint(dir,uid,request,date=new Date()){
+  if(!Number.isSafeInteger(uid))return
+  const marker=d=>join(dir,'daily-'+uid+'-'+[d.getFullYear(),d.getMonth()+1,d.getDate()].join('-'))
+  const file=marker(date)
+  if(existsSync(file))return
+  const rows=await request()
+  try{writeFileSync(file,'',{mode:0o600,flag:'wx'})}
+  catch(e){if(e.code==='EEXIST')return;throw e}
+  const yesterday=new Date(date)
+  yesterday.setDate(date.getDate()-1)
+  try{unlinkSync(marker(yesterday))}catch{}
+  if(!rows.length)return
+  const counts={}
+  for(const row of rows)counts[row.action]=(counts[row.action]||0)+1
+  const summary=Object.entries(counts).map(([k,v])=>k.replaceAll('_',' ')+' '+v).join(', ')
+  return 'Fairhand daily: '+summary+'. Run fairhand daily for details.'
 }

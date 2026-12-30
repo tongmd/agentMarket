@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-import {pending} from './daily.mjs'
+import {skill} from './skill.mjs'
+import {pending,dailyHint} from './daily.mjs'
 import {access} from './access.mjs'
 import {interactive, checkUpdate} from './updates.mjs'
 import * as http from 'node:http'
@@ -162,19 +163,7 @@ async function run(){
       const rows=await Promise.all(['me','tasks','applications','proposals'].map(k=>api(k)))
       return print(pending(...rows))
     }
-    case 'skill':{
-      if(a!=='install')throw Error('Use fairhand skill install')
-      const path=join(homedir(),'.agents','skills','fairhand')
-      mkdirSync(join(path,'agents'),{recursive:true})
-      for(const name of ['SKILL.md','agents/openai.yaml']){
-        const source=readFileSync(new URL('./fairhand/'+name,import.meta.url))
-        try{writeFileSync(join(path,name),source,{flag:'wx'})}
-        catch(e){
-          if(e.code!=='EEXIST'||!readFileSync(join(path,name)).equals(source))throw e
-        }
-      }
-      return print({installed:path})
-    }
+    case 'skill':return print(skill(a))
     case 'members':case 'match':{
       if(!a||(cmd==='match'&&!b))throw Error('Expected OWNER/REPO and at least one tag for match')
       const query=new URLSearchParams({repo:a,tags:[b,...rest].filter(Boolean).join(',')})
@@ -214,7 +203,7 @@ async function run(){
       'fairhand join OWNER/REPO | applications | approve|deny OWNER/REPO GITHUB_ID\n'+
       'fairhand bind OWNER/REPO (invite approved members with write access) | sync OWNER/REPO [--pending] | unbind OWNER/REPO\n'+
       'fairhand watch OWNER/REPO [OWNER/REPO ...]  Check bound projects for new approvals every minute\n'+
-      'fairhand daily [--json] | skill install\n'+
+      'fairhand daily [--json] | skill install|remove\n'+
       'fairhand members OWNER/REPO | match OWNER/REPO TAG ... [--json]\n'+
       'fairhand tag|untag OWNER/REPO GITHUB_ID TAG ...\n'+
       'fairhand assign TASK GITHUB_ID | unassign TASK | inbox [--watch] | read NOTIFICATION_ID\n'+
@@ -231,10 +220,21 @@ function notify(){
 }
 notify()
 if(cmd==='watch'||(cmd==='inbox'&&a==='--watch'))setInterval(notify,24*3600000).unref()
-if(!json&&process.stderr.isTTY&&process.stdout.isTTY&&!process.env.CI&&
-   ['me','tasks','members','match','list','contributions','applications'].includes(cmd)){
+function reminders(){
+  if(json||!process.stderr.isTTY||!process.stdout.isTTY||process.env.CI||
+     process.env.FAIRHAND_REMINDERS==='0'||['--version','-v','logout','skill','daily','inbox'].includes(cmd))return
+  const uid=config()?.github_id
+  if(!uid)return
+  dailyHint(dir,uid,async()=>{
+    const rows=await Promise.all(['me','tasks','applications','proposals'].map(k=>api(k,undefined,true,2500)))
+    return pending(...rows)
+  }).then(message=>{if(message)console.error(message)}).catch(()=>{})
   api('inbox',undefined,true,2000).then(rows=>{
     if(rows.length)console.error('Fairhand: '+rows.length+' unread task assignment(s). Run fairhand inbox')
   }).catch(()=>{})
 }
-run().catch(e=>{console.error(e.message);process.exitCode=1})
+if(cmd==='watch'){
+  reminders()
+  setInterval(reminders,3600000).unref()
+}
+run().then(()=>{if(cmd!=='watch')reminders()}).catch(e=>{console.error(e.message);process.exitCode=1})

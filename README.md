@@ -108,9 +108,11 @@ Only the publisher can change the assignee of an open task. While assigned, only
 
 #### Daily reminders for Codex and agy
 
-Run `fairhand skill install` to install the bundled Fairhand skill under `~/.agents/skills/fairhand`. Start a new agent session to pick it up. The skill uses `fairhand daily --json` to list assigned work, pending PR reviews, approvals and publisher follow-ups. Read notices still count until the task changes state.
+A direct `npm install -g fairhand` automatically installs the bundled skill under `~/.agents/skills/fairhand` when npm allows install scripts. Local dependencies and CI skip automatic setup. Use `FAIRHAND_AUTO_SKILL=0` to skip it or `fairhand skill install` if scripts are disabled. Remove the unmodified skill with `fairhand skill remove` before uninstalling the CLI. Custom edits are preserved. Start a new agent session to pick it up. The skill uses `fairhand daily --json` to list assigned work, pending PR reviews, approvals and publisher follow-ups. Read notices still count until the task changes state.
 
-To receive an automatic reminder, schedule the following prompt in your local agent with access to the logged-in CLI. Installing the skill alone does not start a scheduler.
+After login, the first interactive command on each local day displays a pending-work summary on stderr if there are items. Set `FAIRHAND_REMINDERS=0` to disable CLI hints. JSON output and pipes stay quiet.
+
+For timed messages when the CLI is closed, schedule the following prompt in your local agent with access to the logged-in CLI. Installing the skill alone does not start a scheduler.
 
 > Use the Fairhand skill to check my daily work. Summarize what needs my attention, separate publisher follow-ups and stay silent if nothing is pending. Do not change anything.
 
