@@ -79,7 +79,60 @@ function showContributions(root,repo){
   }
   return {mine,total}
 }
-function draw(){
+let inboxVersion=0
+async function inbox(){
+  if(!storage.fhKey)return
+  const version=++inboxVersion
+  const rows=await api('inbox')
+  if(version!==inboxVersion)return
+  const box=$('inbox')
+  box.hidden=!rows.length
+  box.replaceChildren()
+  if(!rows.length)return
+  el(box,'h2','新指派给我的任务 · '+rows.length)
+  for(const {id,task} of rows){
+    const item=el(box,'article','','row')
+    el(item,'span',task.repo+' · '+task.title+' · '+task.credits+' 积分')
+    button(item,'查看任务',async()=>{
+      storage.fhRepo=task.repo
+      await refresh()
+      $(task.id)?.scrollIntoView({block:'center'})
+    },true)
+    button(item,'标为已读',async()=>{await api('inbox/'+id+'/read',{});await inbox()})
+  }
+}
+function people(root,repo,members,isOwner){
+  const box=el(root,'details')
+  el(box,'summary','项目成员与技能标签 · '+members.length)
+  for(const m of members){
+    const row=el(box,'article','','row')
+    link(row,'https://api.github.com/user/'+m.github_id,'GitHub ID '+m.github_id)
+    const edit=(action,tags)=>change('tags',{repo,github_id:m.github_id,action,tags})
+    for(const tag of m.tags){
+      if(isOwner)button(row,tag+' ×',()=>edit('remove',[tag]))
+      else el(row,'span',tag)
+    }
+    if(isOwner){
+      const input=el(row,'input')
+      input.placeholder='技能标签，用逗号分隔'
+      input.setAttribute('aria-label','成员 '+m.github_id+' 的新标签')
+      button(row,'添加标签',()=>edit('add',input.value.split(/[,，\s]+/).filter(Boolean)))
+    }
+  }
+  return (parent,current)=>{
+    const select=el(parent,'select')
+    select.setAttribute('aria-label','指派给')
+    select.add(new Option('不限成员',''))
+    for(const m of members.filter(m=>m.can_assign_to)){
+      const label=['GitHub ID '+m.github_id,...m.tags].join(' · ')
+      select.add(new Option(label,String(m.github_id),false,m.github_id===current))
+    }
+    return ()=>Number(select.value)||null
+  }
+}
+let drawVersion=0
+async function draw(){
+  const version=++drawVersion
   const repo=$('repo').value, box=$('detail'), tasks=$('tasks')
   const owner=projects.find(p=>p.repo===repo)?.owner_id
   const isOwner=me&&me.github_id===owner
@@ -105,6 +158,9 @@ function draw(){
         button(item,label,()=>change('membership',{repo,action,github_id:r.uid}),action==='approve')
     }
   }
+  const members=await api('members?repo='+encodeURIComponent(repo))
+  if(drawVersion!==version)return
+  const picker=people(tasks,repo,members,isOwner)
   const {mine,total}=showContributions(tasks,repo)
   el(tasks,'p',total===0n?'项目尚无积分，仅仓库负责人可以发布任务。':'项目控制权超过 30% 才能发布任务，仓库负责人也适用此规则。')
   if(total===0n?isOwner:mine*10n>total*3n){
@@ -117,11 +173,12 @@ function draw(){
     score.min=1
     score.required=true
     score.placeholder='任务积分，例如 10、50 或 90'
+    const selected=picker(form)
     const submit=el(form,'button','发布任务','primary')
     const request_id=crypto.randomUUID()
     form.onsubmit=safe(async()=>{
       submit.disabled=true
-      try{await change('tasks',{repo,title:title.value,credits:Number(score.value),request_id})}
+      try{await change('tasks',{repo,assignee_id:selected(),title:title.value,credits:Number(score.value),request_id})}
       finally{submit.disabled=false}
     })
   }
@@ -130,7 +187,9 @@ function draw(){
   if(!rows.length)el(tasks,'p','暂无任务。')
   for(const j of rows){
     const item=el(tasks,'article')
+    item.id=j.id
     el(item,'h3',j.title)
+    if(j.assignee_id)el(item,'p','指派给 '+(j.assignee_id===me.github_id?'我':'GitHub ID '+j.assignee_id))
     el(item,'p',j.credits+' 积分 · '+({credited:'已计分',cancelled:'已取消',open:'开放提交',submitted:'待验收'})[j.state])
     const actions=el(item,'div','','row')
     if(j.pr){
@@ -142,8 +201,12 @@ function draw(){
     if(publisher&&j.state==='submitted'){
       button(actions,'验收并计分',()=>{if(confirm('确认已审阅并合并此版本？验收通过后，PR 作者将获得 '+j.credits+' 积分。'))return action('verify',{sha:j.sha})},true)
       button(actions,'退回',()=>action('reject',{sha:j.sha}))
-    }else if(publisher&&j.state==='open')button(actions,'取消任务',()=>action('cancel'))
-    else if(!publisher&&(j.state==='open'||(j.state==='submitted'&&j.worker===me.account))){
+    }else if(publisher&&j.state==='open'){
+      const selected=picker(actions,j.assignee_id)
+      button(actions,'保存指派',()=>change('tasks/'+j.id+'/assignment',{assignee_id:selected()}))
+      button(actions,'取消任务',()=>action('cancel'))
+    }
+    else if(!publisher&&(!j.assignee_id||j.assignee_id===me.github_id)&&(j.state==='open'||(j.state==='submitted'&&j.worker===me.account))){
       const pr=el(actions,'input')
       pr.placeholder='PR 编号'
       pr.type='number'
@@ -167,7 +230,7 @@ async function refresh(){
     $('repo').add(opt)
     if(storage.fhRepo===p.repo)opt.selected=true
   }
-  draw()
+  await Promise.all([draw(),inbox()])
   $('proposals').replaceChildren()
   for(const p of proposals){
     const row=el($('proposals'),'article','','row')
@@ -178,7 +241,7 @@ async function refresh(){
   }
 }
 $('login').onclick=safe(sign)
-$('repo').onchange=()=>{storage.fhRepo=$('repo').value;draw()}
+$('repo').onchange=()=>{storage.fhRepo=$('repo').value;draw().catch(e=>notice(e.message))}
 $('proposal').onsubmit=safe(async()=>{
   await change('proposals',{action:'propose',repo:$('proposal').elements.repo.value})
   $('proposal').reset()
@@ -194,4 +257,6 @@ async function init(){
   }
   await refresh()
 }
+setInterval(()=>{if(!document.hidden)inbox().catch(()=>{})},30000)
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)inbox().catch(()=>{})})
 init().catch(e=>{notice(e.message);if(!storage.fhKey)refresh().catch(()=>{})})

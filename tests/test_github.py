@@ -323,3 +323,92 @@ def test_proposals(tmp_path, monkeypatch):
         gh.proposal(m, gh.ADMIN, body)
         rows = client.get("/api/github/repos").json()
         assert rows[-1]["owner_id"] == 999 and len(rows) == len(gh.PROJECTS) + 1
+
+
+def test_skill_directory(community):
+    client, auth, _ = community
+    for uid in (333, 444):
+        join(client, auth, uid)
+    join(client, auth, 333, OTHER)
+
+    def edit(uid, tags, actor=gh.ADMIN, action="add"):
+        return client.post(
+            API + "/tags", headers=auth[actor], json=dict(repo=REPO, github_id=uid, action=action, tags=tags)
+        )
+
+    def find(repo, tags="", uid=gh.ADMIN):
+        return client.get(API + "/members", headers=auth[uid], params=dict(repo=repo, tags=tags))
+
+    assert edit(333, ["rust"], 333).status_code == 403
+    assert edit(555, ["rust"]).status_code == 403
+    assert find(REPO, uid=555).status_code == 403
+    assert edit(333, [" Rust ", "rust", "硬件"]).json()["tags"] == ["rust", "硬件"]
+    assert edit(444, ["rust"]).is_success
+    assert find(OTHER, "rust").json() == []
+    rows = find(REPO, "硬件,RUST").json()
+    assert [(r["github_id"], r["matched"]) for r in rows] == [(333, ["rust", "硬件"]), (444, ["rust"])]
+    assert len(find(REPO, "rust", 333).json()) == 1
+    assert edit(333, ["硬件"], action="remove").json()["tags"] == ["rust"]
+    assert find(REPO, "硬件").json() == []
+    with ThreadPoolExecutor(12) as pool:
+        results = list(pool.map(lambda i: edit(333, [f"tag{i % 24}"]), range(48)))
+    assert all(r.is_success for r in results)
+    assert len(find(REPO, "tag1").json()[0]["tags"]) == 25
+    assert edit(333, [f"extra{i}" for i in range(8)]).status_code == 409
+    assert find(REPO, "extra1").json() == []
+
+
+def test_task_assignment(community):
+    client, auth, pulls = community
+    for uid in (333, 444):
+        join(client, auth, uid)
+    owner = auth[gh.ADMIN]
+    body = dict(repo=REPO, credits=40, title="Port", request_id=str(uuid4()), assignee_id=333)
+
+    def create(target=333):
+        return client.post(API + "/tasks", headers=owner, json={**body, "assignee_id": target})
+
+    assert create(gh.ADMIN).status_code == 403
+    assert create(555).status_code == 403
+    task = create().json()["id"]
+
+    def assign(target, actor=gh.ADMIN):
+        return client.post(
+            f"{API}/tasks/{task}/assignment", headers=auth[actor], json={"assignee_id": target}
+        )
+
+    def inbox(uid):
+        return client.get(API + "/inbox", headers=auth[uid]).json()
+
+    def read(uid, n):
+        return client.post(f"{API}/inbox/{n}/read", headers=auth[uid])
+
+    with ThreadPoolExecutor(12) as pool:
+        assert all(r.is_success for r in pool.map(assign, [333] * 24))
+    assert create(444).status_code == 409
+    assert assign(444, 333).status_code == 403
+    assert inbox(444) == []
+    assert len(inbox(333)) == 1
+    n = inbox(333)[0]["id"]
+    read(444, n)
+    assert inbox(333)[0]["id"] == n
+    review(client, auth[444], task, "submit", pr=5, status=403)
+    assert assign(444).is_success
+    assert create().json()["assignee_id"] == 444
+    assert not inbox(333) and len(inbox(444)) == 1
+    assert assign(None).is_success and not inbox(444)
+    assert assign(333).is_success
+    read(333, n)
+    read(333, inbox(333)[0]["id"])
+    assert assign(333).is_success and not inbox(333)
+    assert assign(444).is_success
+    second = publish(client, owner, 30)
+    pull(pulls, 444, 5)
+    review(client, auth[444], task, "submit", pr=5)
+    assert not inbox(444)
+    assert assign(333).status_code == 409
+    review(client, owner, task, "verify", sha=SHA)
+    task = second
+    assert assign(444).is_success
+    review(client, owner, task, "cancel")
+    assert not inbox(444)

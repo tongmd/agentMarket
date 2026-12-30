@@ -50,10 +50,16 @@ import uvicorn
 root = Path(sys.argv[1])
 market = Market(str(root / 'market.db'), open_registration=True)
 credentials = market.bootstrap('Browser smoke administrator')
+from agent_market.github import identity, ADMIN
+app = create_app(market=market)
+credentials["owner"] = identity(market, ADMIN)["api_key"]
+credentials["member"] = identity(market, 333)["api_key"]
+with market.store.transaction() as c:
+    c.execute("INSERT INTO fh_members VALUES('tongmd/ulemii',333,'approved')")
 fd = os.open(root / 'credentials.json', os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
 with os.fdopen(fd, 'w') as stream:
     json.dump(credentials, stream)
-uvicorn.run(create_app(market=market), host='127.0.0.1', port=int(sys.argv[2]), log_level='error', access_log=False)
+uvicorn.run(app, host='127.0.0.1', port=int(sys.argv[2]), log_level='error', access_log=False)
 `;
 await writeFile(path.join(temporary, "fixture.py"), fixture, { mode: 0o600 });
 const server = spawn(
@@ -468,6 +474,30 @@ try {
   console.log(
     "PASS no persistent browser credentials, logout clears data, no JavaScript errors",
   );
+  const community = async key => {
+    await page.evaluate(value => {
+      sessionStorage.fhKey = value;
+      sessionStorage.fhRepo = "tongmd/ulemii";
+    }, key);
+    await page.goto(base + "/community", {waitUntil:"networkidle0"});
+  };
+  await community(credentials.owner);
+  await page.click("#tasks summary");
+  await page.type('#tasks input[aria-label*="333"]', "rust, macos");
+  await page.evaluate(() => document.querySelector('input[aria-label*="333"]').parentElement.querySelector('button').click());
+  await page.waitForFunction(() => document.querySelector("#tasks form select")?.textContent.includes("rust"));
+  await page.select("#tasks form select","333");
+  await page.type("#tasks form input:first-child","Build on macOS");
+  await page.type('#tasks form input[type="number"]',"30");
+  await page.click("#tasks form button");
+  await page.waitForSelector("#tasks article[id]");
+  await community(credentials.member);
+  await page.waitForSelector("#inbox article",{visible:true});
+  assert.match(await page.$eval("#inbox", el => el.textContent),/Build on macOS/);
+  await page.click("#inbox article button:last-child");
+  await page.waitForSelector("#inbox",{hidden:true});
+  assert.deepEqual(errors, []);
+  console.log("PASS project tags, targeted publication and notification read");
 } finally {
   if (browser) await browser.close();
   if (server.exitCode === null) {

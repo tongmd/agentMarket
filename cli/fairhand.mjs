@@ -1,5 +1,7 @@
 #!/usr/bin/env node
+import {pending} from './daily.mjs'
 import {access} from './access.mjs'
+import {interactive, checkUpdate} from './updates.mjs'
 import * as http from 'node:http'
 import {createHash,randomBytes,randomUUID} from 'node:crypto'
 import {spawn} from 'node:child_process'
@@ -20,13 +22,13 @@ function config(){
   try{return JSON.parse(readFileSync(file,'utf8'))}
   catch(e){if(e.code!=='ENOENT')throw e}
 }
-async function api(path,body,auth=true){
+async function api(path,body,auth=true,timeout=30000){
   const headers={'Content-Type':'application/json'}
   if(auth){
     if(!config()?.api_key)throw Error('Run fairhand login first')
     headers.Authorization='Bearer '+config().api_key
   }
-  const res=await fetch(base+path,{headers,method:body?'POST':'GET',body:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(30000)})
+  const res=await fetch(base+path,{headers,method:body?'POST':'GET',body:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(timeout)})
   if(res.status===404&&path==='contributions')throw Error('This Fairhand server does not support project contributions yet. Update the server or try again later.')
   const data=await res.json()
   if(!res.ok)throw Error(typeof data.detail==='string'?data.detail:'Request failed ('+res.status+')')
@@ -100,6 +102,21 @@ async function contributions(repo){
   console.log('Project\tGitHub ID\tPoints/Total\tControl\tVerified PRs\tPublish')
   for(const row of rows)console.log([row.repo,row.github_id,row.points+'/'+row.project_points,row.control_percent,row.prs,row.can_publish?'yes':'no'].join('\t'))
 }
+function memberId(id){
+  if(!/^[1-9][0-9]*$/.test(id)||!Number.isSafeInteger(Number(id)))throw Error('Expected numeric GitHub ID')
+  return Number(id)
+}
+async function assignments(){
+  let seen=new Set()
+  for(;;){
+    try{
+      const rows=await api('inbox')
+      for(const row of rows)if(!seen.has(row.id))print(row)
+      seen=new Set(rows.map(row=>row.id))
+    }catch(e){console.error(e.message)}
+    await new Promise(resolve=>setTimeout(resolve,60000))
+  }
+}
 async function run(){
   switch(cmd){
     case '--version':case '-v':return console.log(JSON.parse(readFileSync(new URL('./package.json',import.meta.url),'utf8')).version)
@@ -141,10 +158,51 @@ async function run(){
       return print(result)
     }
     case 'join':case 'deny':return print(await api('membership',{repo:a,action:cmd,github_id:cmd==='join'?undefined:Number(b)}))
+    case 'daily':{
+      const rows=await Promise.all(['me','tasks','applications','proposals'].map(k=>api(k)))
+      return print(pending(...rows))
+    }
+    case 'skill':{
+      if(a!=='install')throw Error('Use fairhand skill install')
+      const path=join(homedir(),'.agents','skills','fairhand')
+      mkdirSync(join(path,'agents'),{recursive:true})
+      for(const name of ['SKILL.md','agents/openai.yaml']){
+        const source=readFileSync(new URL('./fairhand/'+name,import.meta.url))
+        try{writeFileSync(join(path,name),source,{flag:'wx'})}
+        catch(e){
+          if(e.code!=='EEXIST'||!readFileSync(join(path,name)).equals(source))throw e
+        }
+      }
+      return print({installed:path})
+    }
+    case 'members':case 'match':{
+      if(!a||(cmd==='match'&&!b))throw Error('Expected OWNER/REPO and at least one tag for match')
+      const query=new URLSearchParams({repo:a,tags:[b,...rest].filter(Boolean).join(',')})
+      return print(await api('members?'+query))
+    }
+    case 'tag':case 'untag':{
+      if(!rest.length)throw Error('Expected OWNER/REPO GITHUB_ID TAG ...')
+      return print(await api('tags',{repo:a,github_id:memberId(b),action:cmd==='tag'?'add':'remove',tags:rest.flatMap(t=>t.split(','))}))
+    }
+    case 'inbox':return a==='--watch'?assignments():print(await api('inbox'))
+    case 'read':
+      if(!/^[a-f0-9]{32}$/.test(a))throw Error('Expected notification ID')
+      return print(await api('inbox/'+a+'/read',{}))
+    case 'assign':case 'unassign':
+      if(!/^fh_[a-f0-9]{32}$/.test(a))throw Error('Expected task ID')
+      return print(await api('tasks/'+a+'/assignment',{assignee_id:cmd==='assign'?memberId(b):null}))
     case 'publish':{
+      const index=rest.indexOf('--to')
+      let assignee_id
+      if(index>=0){
+        assignee_id=memberId(rest[index+1])
+        rest.splice(index,2)
+        if(rest.includes('--to'))throw Error('Choose one assignee')
+      }
+      if(rest.some(x=>x.startsWith('--to=')))throw Error('Use --to GITHUB_ID')
       const request_id=process.env.FAIRHAND_REQUEST_ID||randomUUID()
       console.error('Retry with FAIRHAND_REQUEST_ID='+request_id)
-      return print(await api('tasks',{repo:a,credits:Number(b),title:rest.join(' '),request_id}))
+      return print(await api('tasks',{repo:a,credits:Number(b),title:rest.join(' '),request_id,assignee_id}))
     }
     case 'submit':case 'verify':case 'reject':case 'cancel':
       if(!/^fh_[a-f0-9]{32}$/.test(a))throw Error('Expected task ID')
@@ -156,8 +214,27 @@ async function run(){
       'fairhand join OWNER/REPO | applications | approve|deny OWNER/REPO GITHUB_ID\n'+
       'fairhand bind OWNER/REPO (invite approved members with write access) | sync OWNER/REPO [--pending] | unbind OWNER/REPO\n'+
       'fairhand watch OWNER/REPO [OWNER/REPO ...]  Check bound projects for new approvals every minute\n'+
-      'fairhand tasks | publish OWNER/REPO POINTS TITLE | submit TASK PR_NUMBER\n'+
+      'fairhand daily [--json] | skill install\n'+
+      'fairhand members OWNER/REPO | match OWNER/REPO TAG ... [--json]\n'+
+      'fairhand tag|untag OWNER/REPO GITHUB_ID TAG ...\n'+
+      'fairhand assign TASK GITHUB_ID | unassign TASK | inbox [--watch] | read NOTIFICATION_ID\n'+
+      'fairhand tasks | publish OWNER/REPO POINTS [--to GITHUB_ID] TITLE | submit TASK PR_NUMBER\n'+
       'fairhand verify|reject TASK HEAD_SHA | cancel TASK')
   }
+}
+function notify(){
+  if(!interactive(args,process.env,process.stdout,process.stderr))return
+  const version=JSON.parse(readFileSync(new URL('./package.json',import.meta.url),'utf8')).version
+  const local=import.meta.url.includes('/node_modules/')&&!import.meta.url.includes('/lib/node_modules/')&&
+    !import.meta.url.includes('/npm/node_modules/')
+  checkUpdate(dir,version,local).then(message=>{if(message)console.error(message)}).catch(()=>{})
+}
+notify()
+if(cmd==='watch'||(cmd==='inbox'&&a==='--watch'))setInterval(notify,24*3600000).unref()
+if(!json&&process.stderr.isTTY&&process.stdout.isTTY&&!process.env.CI&&
+   ['me','tasks','members','match','list','contributions','applications'].includes(cmd)){
+  api('inbox',undefined,true,2000).then(rows=>{
+    if(rows.length)console.error('Fairhand: '+rows.length+' unread task assignment(s). Run fairhand inbox')
+  }).catch(()=>{})
 }
 run().catch(e=>{console.error(e.message);process.exitCode=1})

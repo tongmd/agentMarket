@@ -185,3 +185,90 @@ test('owner, repository and user mismatches fail closed and failed invitations r
   assert.equal((await s.run('pending')).results[0].status,'invited')
   assert.equal(s.writes,1)
 })
+
+import {interactive, newer, checkUpdate} from '../cli/updates.mjs'
+test('update checks are quiet for CI, JSON, pipes and opt-out',()=>{
+  const tty={isTTY:true}
+  assert.ok(interactive([],{},tty,tty))
+  for (const env of [{CI:'true'},{NO_UPDATE_NOTIFIER:'1'},{FAIRHAND_UPDATE_CHECK:'0'}])
+    assert.ok(!interactive([],env,tty,tty))
+  assert.ok(!interactive(['tasks','--json'],{},tty,tty))
+  assert.ok(!interactive([],{},tty,{}))
+  assert.ok(!interactive([],{},{},tty))
+})
+test('only a higher stable version qualifies',()=>{
+  assert.ok(newer('0.9.10','0.10.0'))
+  for(const v of ['0.2.9','0.3.1','1.0.0-rc.1','99.0.0\nrun command',null])
+    assert.ok(!newer('0.3.1',v))
+})
+test('one registry check per day and no credentials sent',async t=>{
+  let calls=0
+  const home=login(t)
+  const request=async (url,options)=>{
+    calls++
+    assert.equal(url,'https://registry.npmjs.org/fairhand/latest')
+    assert.equal(options.headers,undefined)
+    assert.equal(options.redirect,'error')
+    return Response.json({name:'fairhand',version:'0.4.0'})
+  }
+  assert.match(await checkUpdate(home,'0.3.1',false,request,0),/0.3.1 → 0.4.0.*npm install -g fairhand@latest/)
+  assert.equal(await checkUpdate(home,'0.3.1',false,request,100),undefined)
+  assert.equal(calls,1)
+  assert.match(await checkUpdate(home,'0.3.1',true,request,86400001),/npm install fairhand@latest/)
+  assert.equal(await checkUpdate(home,'0.4.0',true,request,86400002),undefined)
+  assert.equal(calls,3)
+})
+test('offline checks silently back off then retry',async t=>{
+  let calls=0
+  const home=login(t)
+  const offline=async()=>{calls++;throw Error('offline')}
+  for(const time of [0,1,3600001])assert.equal(await checkUpdate(home,'0.3.1',false,offline,time),undefined)
+  assert.equal(calls,2)
+})
+
+test("skill search and assignment requests are authenticated and scoped", t => {
+  const home = login(t);
+  const task = "fh_" + "a".repeat(32);
+  for (const [args, path] of [
+    [["match", "x/y", "rust", "C++", "--json"], "members?repo=x%2Fy&tags=rust%2CC%2B%2B"],
+    [["tag", "x/y", "123", "rust"], "tags"],
+    [["assign", task, "123"], "tasks/" + task + "/assignment"],
+    [["publish", "x/y", "40", "--to", "123", "Fix"], "tasks"],
+    [["inbox"], "inbox"],
+  ]) {
+    const result = run(args, [], home);
+    assert.equal(result.status, 0, result.stderr);
+    assert.ok(result.stderr.includes("/api/github/" + path + " true"));
+    assert.deepEqual(JSON.parse(result.stdout), []);
+  }
+  for (const id of ["0", "1.2", "NaN", "99999999999999999", ""]) {
+    const result = run(["publish", "x/y", "40", "Fix", "--to", id], [], home);
+    assert.equal(result.status, 1);
+    assert.doesNotMatch(result.stderr, /POST/);
+  }
+});
+
+test("daily only surfaces the signed-in user's actions and publisher follow-ups", async () => {
+  const { pending } = await import("../cli/daily.mjs");
+  const me = {github_id:3, account:"owner", admin:true};
+  const tasks = [
+    {state:"open",assignee_id:3}, {state:"open",assignee_id:5},
+    {state:"cancelled",assignee_id:3}, {state:"credited",publisher:"owner"},
+    {state:"submitted",publisher:"owner"}, {state:"submitted",worker:"owner"},
+    {state:"open",publisher:"owner"}, {state:"open",publisher:"owner",assignee_id:5},
+  ];
+  const apps = [{uid:3,status:"pending"},{uid:4,status:"pending"},{uid:5,status:"approved"}];
+  const proposals = [{status:"pending"}];
+  assert.deepEqual(pending(me,tasks,apps,proposals).map(x=>x.action),
+    ["submit","review","unassigned","follow_up","membership","proposal"]);
+  assert.deepEqual(pending({...me,admin:false},[],[],proposals),[]);
+});
+
+test("bundled skill installs twice without overwriting user edits", t => {
+  const home=login(t);
+  const install=()=>run(["skill","install"],[],home);
+  assert.equal(install().status,0);
+  assert.equal(install().status,0);
+  writeFileSync(join(home,".agents","skills","fairhand","SKILL.md"),"custom");
+  assert.equal(install().status,1);
+});

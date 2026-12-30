@@ -30,6 +30,18 @@ class Job(BaseModel):
     title: str = Field(min_length=1, max_length=500)
     credits: int = Field(strict=True, ge=1, le=1_000_000_000)
     request_id: UUID
+    assignee_id: int | None = Field(default=None, strict=True, gt=0, lt=2**63)
+
+
+class Assignment(BaseModel):
+    assignee_id: int | None = Field(strict=True, gt=0, lt=2**63)
+
+
+class TagEdit(BaseModel):
+    repo: str = Field(max_length=160)
+    github_id: int = Field(strict=True, gt=0, lt=2**63)
+    action: Literal["add", "remove"]
+    tags: list[str] = Field(min_length=1, max_length=32)
 
 
 class Review(BaseModel):
@@ -130,6 +142,65 @@ def may_publish(c, rid, owner, uid):
     return 10 * scores.get(uid, (0, 0))[0] > 3 * total
 
 
+def normalize(tags):
+    values = {t.strip().casefold() for t in tags}
+    if len(values) > 32 or any(not re.fullmatch(r"[\w][\w.+#/-]{0,39}", t) for t in values):
+        raise ValueError("Use up to 32 tags, each 1–40 letters, numbers or _ . + # / -")
+    return sorted(values)
+
+
+def directory(c, uid, repo, tags):
+    if repo not in visible(c, uid):
+        raise Forbidden("Community membership required")
+    owner = projects(c)[repo][1]
+    roster = {owner: []}
+    for row in c.execute("SELECT uid FROM fh_members WHERE repo=? AND status='approved'", (repo,)):
+        roster[row[0]] = []
+    for target, tag in c.execute("SELECT uid,tag FROM fh_tags WHERE repo=? ORDER BY tag", (repo,)):
+        if target in roster:
+            roster[target].append(tag)
+    wanted = set(normalize(tags))
+    rows = []
+    for target, skills in roster.items():
+        matched = sorted(wanted.intersection(skills))
+        if wanted and (not matched or target == uid):
+            continue
+        rows.append(
+            dict(repo=repo, github_id=target, tags=skills, matched=matched, can_assign_to=target != uid)
+        )
+    return sorted(rows, key=lambda row: (-len(row["matched"]), row["github_id"]))
+
+
+def edit_tags(c, uid, body):
+    repo, target = body.repo, body.github_id
+    if repo not in projects(c) or projects(c)[repo][1] != uid:
+        raise Forbidden("Repository owner only")
+    if repo not in visible(c, target):
+        raise Forbidden("Approved member required")
+    tags = normalize(body.tags)
+    sql = (
+        "INSERT OR IGNORE INTO fh_tags VALUES(?,?,?)"
+        if body.action == "add"
+        else "DELETE FROM fh_tags WHERE repo=? AND uid=? AND tag=?"
+    )
+    c.executemany(sql, [(repo, target, tag) for tag in tags])
+    current = [
+        r[0] for r in c.execute("SELECT tag FROM fh_tags WHERE repo=? AND uid=? ORDER BY tag", (repo, target))
+    ]
+    if len(current) > 32:
+        raise Conflict("Limit of 32 tags per member")
+    return dict(repo=repo, github_id=target, tags=current)
+
+
+def set_target(c, job, uid, target):
+    if target is not None and (target == uid or job["repo"] not in visible(c, target)):
+        raise Forbidden("Choose another approved project member")
+    job["assignee_id"] = target
+    c.execute("DELETE FROM fh_inbox WHERE task=?", (job["id"],))
+    if target is not None:
+        c.execute("INSERT INTO fh_inbox VALUES(?,?,?)", (secrets.token_hex(16), target, job["id"]))
+
+
 def publish(market, user, body):
     aid, uid = user
     if not body.title.strip():
@@ -158,8 +229,13 @@ def publish(market, user, body):
             if not may_publish(c, rid, owner, uid):
                 raise Forbidden("Publishing requires more than 30% of this project's points")
             job = dict(**terms, state="open", published_at=market.clock())
+            if body.assignee_id is not None:
+                job["initial_assignee_id"] = body.assignee_id
+                set_target(c, job, uid, body.assignee_id)
             return save(market, c, aid, job, "published")
-        if any(existing[k] != v for k, v in terms.items()):
+        if existing.get("initial_assignee_id") != body.assignee_id or any(
+            existing[k] != v for k, v in terms.items()
+        ):
             raise Conflict("Publication request already used")
         return existing
 
@@ -241,6 +317,8 @@ def review(market, user, task, body):
     if action == "submit":
         if aid == job["publisher"] or (job["state"] == "submitted" and job["worker"] != aid):
             raise Forbidden("Cannot submit here")
+        if job.get("assignee_id") not in (None, uid):
+            raise Forbidden("Assigned to another member")
         if not body.pr:
             raise ValueError("PR number required")
         evidence = inspect_pr(job, body.pr, uid)
@@ -271,6 +349,8 @@ def review(market, user, task, body):
             current.update(evidence, state="credited")
         else:
             current["state"] = "cancelled"
+        if action in ("submit", "cancel"):
+            c.execute("DELETE FROM fh_inbox WHERE task=?", (task,))
         return save(market, c, aid, current, action)
 
     return write(market.store, op)
@@ -287,6 +367,11 @@ def install(app, market):
         )
 
         c.execute("CREATE TABLE IF NOT EXISTS fh_users(uid INTEGER PRIMARY KEY,actor TEXT UNIQUE NOT NULL)")
+        c.execute(
+            "CREATE TABLE IF NOT EXISTS fh_tags(repo TEXT,uid INTEGER,tag TEXT,PRIMARY KEY(repo,uid,tag))"
+        )
+        c.execute("CREATE TABLE IF NOT EXISTS fh_inbox(id TEXT PRIMARY KEY,uid INTEGER,task TEXT UNIQUE)")
+        c.execute("CREATE INDEX IF NOT EXISTS fh_recipient ON fh_inbox(uid)")
         c.execute("CREATE TABLE IF NOT EXISTS fh_jobs(id TEXT PRIMARY KEY,data TEXT NOT NULL)")
         c.execute(
             """CREATE TABLE IF NOT EXISTS fh_credited(
@@ -398,6 +483,52 @@ def install(app, market):
     def repos():
         with market.store.read() as c:
             return [{"repo": repo, "id": v[0], "owner_id": v[1]} for repo, v in projects(c).items()]
+
+    @app.get("/api/github/members")
+    def members(repo: str, tags: str = "", u=Depends(user)):
+        with market.store.read() as c:
+            return directory(c, u[1], repo, tags.split(",") if tags else [])
+
+    @app.post("/api/github/tags")
+    def tags(body: TagEdit, u=Depends(user)):
+        return write(market.store, lambda c: edit_tags(c, u[1], body))
+
+    @app.post("/api/github/tasks/{task}/assignment")
+    def assign(task: str, body: Assignment, u=Depends(user)):
+        def op(c):
+            market._actor(c, u[0])
+            job = load(c, task)
+            if job["publisher"] != u[0] or job["repo"] not in visible(c, u[1]):
+                raise Forbidden("Publisher only")
+            if job["state"] != "open":
+                raise Conflict("Only open tasks can be reassigned")
+            if job.get("assignee_id") == body.assignee_id:
+                return job
+            set_target(c, job, u[1], body.assignee_id)
+            return save(market, c, u[0], job, "assignment")
+
+        return write(market.store, op)
+
+    @app.get("/api/github/inbox")
+    def inbox(u=Depends(user)):
+        with market.store.read() as c:
+            allowed = visible(c, u[1])
+            return [
+                dict(id=n, task=job)
+                for n, data in c.execute(
+                    "SELECT i.id,j.data FROM fh_inbox i JOIN fh_jobs j ON i.task=j.id WHERE i.uid=? ORDER BY i.rowid DESC",
+                    (u[1],),
+                )
+                if (job := json.loads(data))["repo"] in allowed
+            ]
+
+    @app.post("/api/github/inbox/{notification}/read")
+    def mark_read(notification: str, u=Depends(user)):
+        def op(c):
+            c.execute("DELETE FROM fh_inbox WHERE uid=? AND id=?", (u[1], notification))
+            return {"ok": True}
+
+        return write(market.store, op)
 
     @app.get("/api/github/tasks")
     def jobs(u=Depends(user)):

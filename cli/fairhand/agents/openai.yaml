@@ -1,0 +1,4 @@
+interface:
+  display_name: "Fairhand"
+  short_description: "Review unfinished Fairhand tasks and approvals"
+  default_prompt: "Use $fairhand to summarize my outstanding tasks and reviews."

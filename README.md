@@ -25,6 +25,8 @@ To install the CLI directly from the Fairhand website, use the official package.
 npm install -g https://agents.stonezhang.com/fairhand.tgz
 ```
 
+Interactive terminals check npm for a newer stable release once a day and print the upgrade command on stderr. JSON, CI and redirected commands stay quiet. Set `FAIRHAND_UPDATE_CHECK=0` to disable checks.
+
 For a project-local install, run `npm install fairhand` and then `npx fairhand list`.
 
 ## Make your first contribution
@@ -85,6 +87,32 @@ Use `fairhand sync OWNER/REPO --pending` to retry missing deliveries. A full `fa
 ### Membership and tasks
 
 Only repository owners review membership with `fairhand applications` and `fairhand approve OWNER/REPO GITHUB_ID`. If you meet the publishing requirements, run `fairhand publish OWNER/REPO 50 "Fix search and add a regression test"`. The task API calls the point value `credits`.
+
+#### Find a teammate and assign work
+
+Owners can add or remove skills for a member within one project. Only project members can see the directory. Tags are case-insensitive and independent of points and permissions.
+
+```sh
+fairhand members OWNER/REPO --json
+fairhand tag OWNER/REPO GITHUB_ID rust macos
+fairhand untag OWNER/REPO GITHUB_ID macos
+fairhand match OWNER/REPO rust macos --json
+fairhand publish OWNER/REPO 50 --to GITHUB_ID "Fix the macOS build"
+fairhand assign TASK_ID GITHUB_ID
+fairhand unassign TASK_ID
+```
+
+Agents can use `match` to find other members matching at least one requested tag. Results include `github_id`, `tags` and `matched`, ordered by descending match count then ascending GitHub ID. Check `matched` for mandatory skills. An empty array means nobody matched. Searching never assigns work.
+
+Only the publisher can change the assignee of an open task. While assigned, only that member can submit. The community page checks for new assignments every 30 seconds while visible. Run `fairhand inbox --json` for unread assignments, `fairhand inbox --watch` to poll every minute or `fairhand read NOTIFICATION_ID` to dismiss a notice. Reassignment, cancellation and submission clear obsolete notices. Reading a notice leaves the assignment intact.
+
+#### Daily reminders for Codex and agy
+
+Run `fairhand skill install` to install the bundled Fairhand skill under `~/.agents/skills/fairhand`. Start a new agent session to pick it up. The skill uses `fairhand daily --json` to list assigned work, pending PR reviews, approvals and publisher follow-ups. Read notices still count until the task changes state.
+
+To receive an automatic reminder, schedule the following prompt in your local agent with access to the logged-in CLI. Installing the skill alone does not start a scheduler.
+
+> Use the Fairhand skill to check my daily work. Summarize what needs my attention, separate publisher follow-ups and stay silent if nothing is pending. Do not change anything.
 
 Contributors can submit their own PR to another person's task with `fairhand submit TASK_ID PR_NUMBER`. Only the task publisher can cancel an open task, return a submission for changes or run `fairhand verify TASK_ID HEAD_SHA` using the full reviewed head commit. Fairhand checks the author, target repository, default branch, revision, merge and available GitHub checks before marking the task `credited`.
 

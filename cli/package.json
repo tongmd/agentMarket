@@ -1,6 +1,6 @@
 {
   "name": "fairhand",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Find Fairhand community projects, submit GitHub pull requests and track verified contributions.",
   "license": "SEE LICENSE IN LICENSE",
   "type": "module",
@@ -12,7 +12,10 @@
   },
   "files": [
     "fairhand.mjs",
-    "access.mjs"
+    "access.mjs",
+    "updates.mjs",
+    "daily.mjs",
+    "fairhand/"
   ],
   "repository": {
     "type": "git",
