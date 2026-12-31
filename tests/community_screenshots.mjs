@@ -14,7 +14,7 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const output = path.resolve(root, process.env.BROWSER_ARTIFACT_DIR || 'artifacts/homepage');
 const baseline = process.env.COMMUNITY_BEFORE_REF;
 if (!baseline) throw Error('Set COMMUNITY_BEFORE_REF to the original Git revision.');
-const response = await fetch('https://agents.stonezhang.com/api/github/repos');
+const response = await fetch('https://fairhand.ulemii.com/api/github/repos');
 if (!response.ok) throw Error('Live public project catalog unavailable; do not substitute fixtures.');
 const catalog = await response.json();
 const capturedAt = new Date().toISOString();

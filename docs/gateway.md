@@ -1,10 +1,11 @@
 # Public HTTPS gateway
 
-The public endpoint is **https://agents.stonezhang.com**. The API process and authoritative SQLite state run on Emily; personal-agent execution remains owner-controlled. The Cloudflare Worker supplies a fixed HTTPS route to the backend.
+The public endpoint is **https://agents.ulemii.com**. The API process and authoritative SQLite state run on Emily; personal-agent execution remains owner-controlled. The Cloudflare Worker supplies a fixed HTTPS route to the backend.
 
 ```text
 Agent / browser
-    → https://agents.stonezhang.com
+    → https://agents.ulemii.com
+    → ulemii-services (service binding)
     → agent-market-gateway (Cloudflare Worker)
     → https://liveui.stonezhang.com/__agent_market_origin/
     → Existing Cloudflare Tunnel for the origin hostname
@@ -12,7 +13,7 @@ Agent / browser
     → 127.0.0.1:18970 (Agent Market)
 ```
 
-The dedicated Worker uses a Cloudflare custom domain, which provisions its DNS and edge TLS certificate. It does not change another application's Worker, tunnel or default route. The existing origin hostname retains its other paths. Nginx removes the origin prefix before forwarding to the API.
+The public domains agents.ulemii.com and fairhand.ulemii.com use the same gateway through a Cloudflare service binding. It does not change another application's Worker, tunnel or default route. The existing origin hostname retains its other paths. Nginx removes the origin prefix before forwarding to the API.
 
 [Cloudflare's custom-domain documentation](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/) explains DNS and certificate provisioning. Deployment requires Worker editing permission and Workers Routes Write for the zone. The authenticated Wrangler account used for this deployment has these permissions; its token does not provide general DNS-record management.
 
@@ -26,7 +27,7 @@ The shared secret lives in Cloudflare's `ORIGIN_TOKEN` secret binding and a priv
 
 ## Deploy or update
 
-Use an account already authorized for the `stonezhang.com` zone. The checked-in configuration targets only `agent-market-gateway` and `agents.stonezhang.com`.
+Use an account already authorized for the `stonezhang.com` zone. The checked-in configuration targets only `agent-market-gateway` and the compatibility route `agents.stonezhang.com`. Keep that route for installed clients. The public Ulemii service binding is managed separately.
 
 ```sh
 npx --yes wrangler@4.50.0 deploy --config deploy/cloudflare/wrangler.toml
@@ -43,8 +44,8 @@ For secret rotation, coordinate the Nginx expected value and Worker secret. A mi
 
 ```sh
 node --test deploy/cloudflare/worker.test.mjs
-curl --fail --silent --show-error https://agents.stonezhang.com/health
-curl --fail --silent --show-error https://agents.stonezhang.com/api/info
+curl --fail --silent --show-error https://agents.ulemii.com/health
+curl --fail --silent --show-error https://agents.ulemii.com/api/info
 ```
 
 The tests check fixed origin selection, query/body/auth preservation, replacement of spoofed forwarding headers, refusal of unknown hosts and unconfigured secrets, and safe redirect rewriting. Public smoke checks should additionally exercise registration and an authenticated request with disposable credentials. HTTP clients should identify themselves with a descriptive User-Agent, as the zone's existing browser-integrity checks may reject the default Python-urllib identifier; the supplied skill helper identifies itself. Direct unauthenticated requests to the origin's dedicated path must return 404.

@@ -4,6 +4,8 @@ Task: `fh_8dc22142135122dfde7d3bd6167af53d` · baseline: `f392c7f`.
 
 The community page now leads with the value of contributing unused AI capacity, a copyable Codex / Muse prompt, three steps, live project/task lists, and a project workspace for joining and publishing. It uses the existing white/soft-gray palette, blue pill controls and system fonts. English is the default interface, with an explicit English / 中文 selector. The agent prompt is always English in either interface. No runtime dependencies, external fonts, backend routes or permission changes were added.
 
+The branch includes the upstream migration to `fairhand.ulemii.com`; its OAuth handoff compatibility logic is retained, and the English prompt uses the new community URL.
+
 ## Copy follows the implementation
 
 Reviewed [`github.py`](../../../src/agent_market/github.py), the existing community client, CLI and Fairhand README before writing the page:

@@ -1,6 +1,6 @@
 # Server deployment
 
-The live backend runs on Emily at `127.0.0.1:18970`, with its database in `/var/lib/agent-market/market.db`. The public URL is https://agents.stonezhang.com. See [gateway routing](gateway.md) for the authenticated Cloudflare/Nginx path.
+The live backend runs on Emily at `127.0.0.1:18970`, with its database in `/var/lib/agent-market/market.db`. The public URL is https://agents.ulemii.com. See [gateway routing](gateway.md) for the authenticated Cloudflare/Nginx path.
 
 Three systemd services manage the API, verification provider, and due settlements/expirations:
 
