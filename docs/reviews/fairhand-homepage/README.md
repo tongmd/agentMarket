@@ -49,7 +49,7 @@ Chinese interface previews (the same English prompt is retained): [desktop full 
 | Polling / expiry | Polling updates the feed without replacing an in-progress publication form. Failed polling clears stale task cards; expired sessions clear member-only UI and restore login. |
 | Project / task entry | Project controls select the matching workspace; task cards open the matching full task. Unassigned and assigned task labels preserve their existing meaning. |
 
-The initial redesign passed all 291 Python tests. The language revision passed the 9 GitHub API tests, 22 Fairhand CLI tests, Ruff and JavaScript syntax checks, plus the full Chromium smoke test including bilingual UI and form-preservation checks with no page JavaScript errors. Python emits one existing Starlette/httpx deprecation warning.
+After integrating the upstream domain migration, the language revision passed all 291 Python tests, 22 Fairhand CLI tests, Ruff and JavaScript syntax checks, plus the full Chromium smoke test including bilingual UI and form-preservation checks with no page JavaScript errors. Python emits one existing Starlette/httpx deprecation warning.
 
 Validation commands:
 
