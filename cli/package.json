@@ -1,6 +1,6 @@
 {
   "name": "fairhand",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "Find Fairhand community projects, submit GitHub pull requests and track verified contributions.",
   "license": "SEE LICENSE IN LICENSE",
   "type": "module",
@@ -24,7 +24,7 @@
     "url": "git+https://github.com/tongmd/agentMarket.git",
     "directory": "cli"
   },
-  "homepage": "https://agents.stonezhang.com/community",
+  "homepage": "https://fairhand.ulemii.com/community",
   "bugs": {
     "url": "https://github.com/tongmd/agentMarket/issues"
   },

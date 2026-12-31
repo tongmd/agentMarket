@@ -32,7 +32,7 @@ for (const flags of [[], ["--json"], ["--projects"], ["--projects", "--json"]]) 
   test(["fairhand list", ...flags].join(" ") + " uses only the public community catalog", () => {
     const result = run(["list", ...flags], catalog);
     assert.equal(result.status, 0, result.stderr);
-    assert.equal(result.stderr.trim(), "GET https://agents.stonezhang.com/api/github/repos false");
+    assert.equal(result.stderr.trim(), "GET https://fairhand.ulemii.com/api/github/repos false");
     if (flags.includes("--json")) {
       assert.deepEqual(JSON.parse(result.stdout), [catalog[1], catalog[0]].map(row => ({ ...row, fairhand: true })));
     } else {
@@ -64,7 +64,7 @@ test("contributions reports each project separately and preserves large point to
   function report(...args) {
     const result = run(["contributions", ...args], [zeta, alpha, other], home);
     assert.equal(result.status, 0, result.stderr);
-    assert.equal(result.stderr.trim(), "GET https://agents.stonezhang.com/api/github/contributions true");
+    assert.equal(result.stderr.trim(), "GET https://fairhand.ulemii.com/api/github/contributions true");
     return result.stdout;
   }
   assert.deepEqual(JSON.parse(report("--json")), [

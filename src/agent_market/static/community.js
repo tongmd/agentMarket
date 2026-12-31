@@ -247,6 +247,13 @@ $('proposal').onsubmit=safe(async()=>{
   $('proposal').reset()
 })
 async function init(){
+  // Preserve the broker fragment in the same tab so the destination can verify its own proof.
+  if(['agents.stonezhang.com','agents.ulemii.com'].includes(location.hostname)){
+    if(!location.hash.startsWith('#code=')||!storage.fhProof){
+      location.replace('https://fairhand.ulemii.com/community'+location.search+location.hash)
+      return
+    }
+  }
   if(location.hash.startsWith('#code=')){
     const params=new URLSearchParams(location.hash.slice(1))
     history.replaceState(null,'','/community')
