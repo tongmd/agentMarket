@@ -543,3 +543,8 @@ footer a { min-height: 44px; display: inline-flex; align-items: center; }
   main > .quick-start { padding: 20px; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+
+/* Language controls share the existing header and preserve its touch targets. */
+.header-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+#language { width: 110px; flex: 0 0 auto; min-height: 44px; }
+.hero h1 .hero-lead { color: var(--ink); }

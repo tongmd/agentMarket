@@ -1,6 +1,6 @@
 {
   "baseline": "f392c7f",
-  "capturedAt": "2026-12-30T17:10:54.748Z",
+  "capturedAt": "2026-12-31T09:32:49.953Z",
   "catalogSource": "https://agents.stonezhang.com/api/github/repos",
   "catalog": [
     {
@@ -34,5 +34,12 @@
       "owner_id": 51976945
     }
   ],
-  "note": "Both revisions rendered locally using the same freshly fetched public catalog. Anonymous state; task privacy is preserved."
+  "languages": {
+    "default": "en",
+    "optional": [
+      "zh-CN"
+    ],
+    "prompt": "en"
+  },
+  "note": "Both revisions rendered locally using the same freshly fetched public catalog. Anonymous state; task privacy is preserved. Before captures retain the original page. After captures default to English, with optional Chinese variants; the copied prompt remains English in both languages."
 }

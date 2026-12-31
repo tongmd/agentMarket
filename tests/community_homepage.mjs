@@ -2,7 +2,12 @@
 import assert from 'node:assert/strict';
 
 export async function testCommunityHomepage(page, base, credentials) {
-  const goto = async key => {
+  const setLanguage = async language => {
+    await page.select('#language', language);
+    await page.waitForFunction(language => document.documentElement.lang === language, {}, language);
+    assert.equal(await page.evaluate(() => sessionStorage.fhLanguage), language);
+  };
+  const goto = async (key, language = 'zh-CN') => {
     await page.goto(base);
     await page.evaluate(value => {
       sessionStorage.clear();
@@ -10,6 +15,8 @@ export async function testCommunityHomepage(page, base, credentials) {
       sessionStorage.fhRepo = 'tongmd/ulemii';
     }, key);
     await page.goto(base + '/community', {waitUntil: 'networkidle0'});
+    assert.equal(await page.evaluate(() => document.documentElement.lang), 'en', 'A fresh session defaults to English');
+    if (language !== 'en') await setLanguage(language);
   };
   const text = selector => page.$eval(selector, n => n.textContent);
   const click = async (selector, label) => page.$$eval(selector, (nodes, label) => {
@@ -34,42 +41,84 @@ export async function testCommunityHomepage(page, base, credentials) {
   };
   page.on('request', intercept);
   try {
-    await goto();
-    assert.match(await text('#live-task-status'), /登录并获批/);
+    await goto(undefined, 'en');
+    assert.equal(await page.$eval('#language', n => n.value), 'en');
+    assert.deepEqual(await page.$$eval('#language option', nodes => nodes.map(n => n.value)), ['en', 'zh-CN']);
+    const englishPrompt = await text('#prompt');
+    assert.equal(await page.$eval('#prompt', n => n.lang), 'en');
+    assert.doesNotMatch(englishPrompt, /\p{Script=Han}/u);
+    assert.match(englishPrompt, /fairhand submit TASK_ID PR_NUMBER/);
+    const assertEnglishUI = async () => {
+      const content = await page.evaluate(() => {
+        const body = document.body.cloneNode(true);
+        body.querySelector('#language').remove();
+        for (const script of body.querySelectorAll('script')) script.remove();
+        return body.textContent + [...body.querySelectorAll('[aria-label], [placeholder]')]
+          .map(n => (n.getAttribute('aria-label') || '') + (n.getAttribute('placeholder') || '')).join('');
+      });
+      assert.doesNotMatch(content, /\p{Script=Han}/u, 'English UI must not retain hardcoded Chinese');
+    };
+    await assertEnglishUI();
     assert.equal(await page.$$eval('#live-tasks article', n => n.length), 0);
     assert((await page.$$eval('#project-list article', n => n.length)) > 0);
     assert.equal(await page.$('#publish-task'), null);
     assert.equal(await page.$eval('#proposal', n => n.hidden), true);
 
-    // Check the complete hero, including the primary action, at narrow first-fold sizes.
-    for (const [width, height] of [[320, 640], [375, 667], [390, 844], [1440, 1000]]) {
-      await page.setViewport({width, height});
-      await page.evaluate(() => window.scrollTo(0, 0));
-      const layout = await page.evaluate(() => ({
-        right: document.documentElement.scrollWidth,
-        viewport: innerWidth,
-        actionBottom: document.querySelector('.hero [data-copy-prompt]').getBoundingClientRect().bottom,
-        title: document.querySelector('h1').getBoundingClientRect().top,
-        targets: [...document.querySelectorAll('.hero button, .site-header button, .site-header nav a')].map(n => n.getBoundingClientRect().height),
-      }));
-      assert(layout.right <= layout.viewport, `Horizontal overflow at ${width}px`);
-      assert(layout.actionBottom <= height, `Hero CTA below first fold at ${width}×${height}: ${layout.actionBottom}`);
-      assert(layout.title >= 0);
-      assert(layout.targets.every(h => h >= 44));
+    // The manual language choice survives reloads; the agent prompt never changes language.
+    await setLanguage('zh-CN');
+    assert.match(await text('#live-task-status'), /登录并获批/);
+    await page.reload({waitUntil: 'networkidle0'});
+    assert.equal(await page.evaluate(() => document.documentElement.lang), 'zh-CN');
+    assert.equal(await page.$eval('#language', n => n.value), 'zh-CN');
+    assert.equal(await text('#prompt'), englishPrompt);
+    assert.equal(await page.$eval('#prompt', n => n.lang), 'en');
+
+    // Check the complete hero in both languages, including the primary action.
+    for (const language of ['en', 'zh-CN']) {
+      await setLanguage(language);
+      for (const [width, height] of [[320, 640], [375, 667], [390, 844], [1440, 1000]]) {
+        await page.setViewport({width, height});
+        await page.evaluate(() => window.scrollTo(0, 0));
+        const layout = await page.evaluate(() => ({
+          right: document.documentElement.scrollWidth,
+          viewport: innerWidth,
+          actionBottom: document.querySelector('.hero [data-copy-prompt]').getBoundingClientRect().bottom,
+          title: document.querySelector('h1').getBoundingClientRect().top,
+          targets: [...document.querySelectorAll('.hero button, .site-header button, .site-header nav a, #language')].map(n => n.getBoundingClientRect().height),
+        }));
+        assert(layout.right <= layout.viewport, `Horizontal overflow in ${language} at ${width}px`);
+        assert(layout.actionBottom <= height, `Hero CTA below first fold in ${language} at ${width}×${height}: ${layout.actionBottom}`);
+        assert(layout.title >= 0);
+        assert(layout.targets.every(h => h >= 44), `Touch target under 44px in ${language}`);
+      }
     }
     await page.browserContext().overridePermissions(base, ['clipboard-read', 'clipboard-sanitized-write']);
+    await setLanguage('en');
     await page.click('.hero [data-copy-prompt]');
-    await page.waitForFunction(() => document.querySelector('.hero [data-copy-prompt]').textContent.includes('已复制'));
-    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), await text('#prompt'));
+    await page.waitForFunction(() => /copied/i.test(document.querySelector('.hero [data-copy-prompt]').textContent));
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), englishPrompt);
+    await setLanguage('zh-CN');
+    assert.match(await text('#copy-status'), /已复制/);
+    assert.match(await text('.hero [data-copy-prompt]'), /已复制/);
+    await page.click('#quick-start [data-copy-prompt]');
+    await page.waitForFunction(() => document.querySelector('#copy-status').textContent.includes('已复制'));
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), englishPrompt);
+    assert.equal(await text('#prompt'), englishPrompt);
     await page.evaluate(() => Object.defineProperty(navigator.clipboard, 'writeText', {configurable: true, value: async () => {throw Error('denied');}}));
     await page.click('#quick-start [data-copy-prompt]');
     await page.waitForFunction(() => document.querySelector('#copy-status').textContent.includes('未允许复制'));
-    assert.equal(await page.evaluate(() => getSelection().toString()), await text('#prompt'));
+    assert.equal(await page.evaluate(() => getSelection().toString()), englishPrompt);
+    await setLanguage('en');
+    assert.match(await text('#copy-status'), /copy|clipboard/i);
+    assert.doesNotMatch(await text('#copy-status'), /\p{Script=Han}/u);
+    await page.click('#quick-start [data-copy-prompt]');
+    assert.equal(await page.evaluate(() => getSelection().toString()), englishPrompt);
+    await setLanguage('zh-CN');
     await page.evaluate(() => document.querySelector('#login').click());
     await page.waitForFunction(() => location.hostname === 'app.ulemii.com');
     assert.equal(loginURL.searchParams.get('next'), '/fairhand-web');
     assert.match(loginURL.searchParams.get('challenge'), /^[a-f0-9]{64}$/);
-    console.log('PASS homepage first fold (320/375/390/1440), touch targets, copy/fallback and GitHub login navigation');
+    console.log('PASS English default, remembered bilingual UI, both-language first fold/touch targets, English-only clipboard success/fallback and GitHub login navigation');
 
     // Delayed/failed/empty public API responses must never become sample cards.
     responseOverride = url => url.pathname === '/api/github/repos' && {delay: 800, body: []};
@@ -78,10 +127,15 @@ export async function testCommunityHomepage(page, base, credentials) {
     await page.waitForFunction(() => document.querySelector('#project-status').textContent.includes('暂无'));
     assert.equal(await page.$$eval('#project-list article', n => n.length), 0);
     assert.equal(await page.$eval('#repo', n => n.disabled), true);
-    responseOverride = url => url.pathname === '/api/github/repos' && {status: 503, body: {detail: 'Fixture offline'}};
+    responseOverride = url => url.pathname === '/api/github/repos' && {status: 503, body: {detail: {kind: 'fixture-unavailable'}}};
     await page.click('#refresh-live');
     await page.waitForFunction(() => document.querySelector('#project-status').textContent.includes('加载失败'));
     assert.equal(await page.$$eval('#project-list article', n => n.length), 0);
+    await page.waitForFunction(() => document.querySelector('#message').textContent.includes('请求失败'));
+    await setLanguage('en');
+    await assertEnglishUI();
+    assert.match(await text('#message'), /Request failed/);
+    await setLanguage('zh-CN');
     responseOverride = undefined;
     await page.click('#refresh-live');
     await page.waitForSelector('#project-list article');
@@ -114,6 +168,32 @@ export async function testCommunityHomepage(page, base, credentials) {
     await page.waitForFunction(() => document.querySelector('#tasks').textContent.includes('项目尚无积分'));
     await page.type('#publish-task input[aria-label="任务目标及验收条件"]', 'Homepage test <img src=x onerror=alert(1)>');
     await page.type('#publish-task input[aria-label="任务积分"]', '60');
+    await page.select('#publish-task select', '333');
+    await page.click('#tasks details > summary');
+    await page.evaluate(() => {
+      window.homepageDraftForm = document.querySelector('#publish-task');
+      window.homepageMembersPanel = document.querySelector('#tasks details');
+    });
+    for (const language of ['en', 'zh-CN']) {
+      await setLanguage(language);
+      const draft = await page.evaluate(() => ({
+        sameForm: window.homepageDraftForm === document.querySelector('#publish-task'),
+        samePanel: window.homepageMembersPanel === document.querySelector('#tasks details'),
+        title: document.querySelector('#publish-task input').value,
+        score: document.querySelector('#publish-task input[type="number"]').value,
+        assignee: document.querySelector('#publish-task select').value,
+        repo: document.querySelector('#repo').value,
+        membersOpen: document.querySelector('#tasks details').open,
+      }));
+      assert.deepEqual(draft, {
+        sameForm: true, samePanel: true,
+        title: 'Homepage test <img src=x onerror=alert(1)>', score: '60',
+        assignee: '333', repo: 'tongmd/ulemii', membersOpen: true,
+      }, `Language change must preserve the publication draft and selected project: ${language}`);
+      if (language === 'en') await assertEnglishUI();
+    }
+    // Keep this fixture task unassigned so the existing inbox smoke test stays independent.
+    await page.select('#publish-task select', '');
     await page.evaluate(() => updateLive());
     assert.match(await page.$eval('#publish-task input', n => n.value), /Homepage test/);
     await page.click('#publish-task button');
@@ -139,7 +219,7 @@ export async function testCommunityHomepage(page, base, credentials) {
     assert.equal(await page.$eval('#tasks', n => n.hidden), true);
     assert.equal(await page.$$eval('#live-tasks article', n => n.length), 0);
     assert.equal(await page.$eval('#proposal', n => n.hidden), true);
-    console.log('PASS real publication/live task, exact >30% UI threshold, safe text, polling preserves forms, failures and expired session');
+    console.log('PASS real publication/live task, exact >30% UI threshold, safe text, language switching/polling preserve forms, failures and expired session');
   } finally {
     responseOverride = undefined;
     page.off('request', intercept);
