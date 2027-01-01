@@ -6,6 +6,7 @@ from fastapi.responses import FileResponse
 import re
 import hashlib
 from datetime import datetime, timedelta, timezone
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Literal
 from uuid import UUID
@@ -260,7 +261,84 @@ def credit_pull(c, job):
     )
 
 
-def inspect_pr(job, number, uid, verify=False, *, automatic=False):
+# Share the bounded pool across simultaneous publisher reviews.
+_repair_reads = ThreadPoolExecutor(max_workers=4, thread_name_prefix="fairhand-repair")
+
+
+def check_results(repo, sha):
+    runs = github(f"repos/{repo}/commits/{sha}/check-runs?per_page=100")
+    checks = runs["check_runs"]
+    if runs["total_count"] != len(checks) or any(r["status"] != "completed" for r in checks):
+        raise Conflict("Checks incomplete or unsuccessful")
+    status = github(f"repos/{repo}/commits/{sha}/status")
+    if status["total_count"] and status["state"] != "success":
+        raise Conflict("Commit status has not passed")
+    return checks, status["total_count"]
+
+
+def repair_evidence(job, merge, branch, failures):
+    """Only a publisher's explicit review can accept a directly repaired merge."""
+    from urllib.parse import quote
+
+    repo = job["repo"]
+    error = "Require a direct default-branch fix passing the same GitHub Actions jobs"
+    if not re.fullmatch("[a-f0-9]{40}", merge) or len(failures) > 10:
+        raise Conflict(error)
+    history = github(f"repos/{repo}/compare/{merge}...{quote(branch, safe='')}?per_page=100")
+    if history["status"] != "ahead" or history["merge_base_commit"]["sha"] != merge:
+        raise Conflict(error)
+    candidates = [c["sha"] for c in history["commits"] if [p["sha"] for p in c["parents"]] == [merge]]
+    if len(candidates) != 1 or not re.fullmatch("[a-f0-9]{40}", candidates[0]):
+        raise Conflict(error)
+    fix = candidates[0]
+    detail_read = _repair_reads.submit(github, f"repos/{repo}/commits/{fix}")
+    paths_read = _repair_reads.submit(github, f"repos/{repo}/pulls/{job['pr']}/files?per_page=100")
+    results_read = _repair_reads.submit(check_results, repo, fix)
+    detail = detail_read.result()
+    paths = {f["filename"] for f in detail["files"]}
+    if (detail["sha"] != fix or len(detail["files"]) >= 300
+            or any(f.get(k, "").startswith(".github/") for f in detail["files"]
+                   for k in ("filename", "previous_filename"))):
+        raise Conflict(error)
+    original = paths_read.result()
+    if not paths.intersection(f["filename"] for f in original):
+        raise Conflict(error)
+    checks, statuses = results_read.result()
+    if any(r["conclusion"] not in ("success", "neutral", "skipped") for r in checks):
+        raise Conflict(error)
+
+    runs = {}
+
+    def workflow(check, sha, repaired):
+        match = re.fullmatch(
+            rf"https://github\.com/{re.escape(repo)}/actions/runs/(\d+)/job/\d+", check.get("details_url") or ""
+        )
+        if (check.get("app") or {}).get("id") != 15368 or not match:
+            raise Conflict(error)
+        run_id = match[1]
+        if run_id not in runs:
+            if len(runs) >= 12:
+                raise Conflict(error)
+            runs[run_id] = github(f"repos/{repo}/actions/runs/{run_id}")
+        run = runs[run_id]
+        if run["head_sha"] != sha or run["repository"]["id"] != job["repo_id"]:
+            raise Conflict(error)
+        if repaired and (run["event"] != "push" or run["head_branch"] != branch
+                         or run["conclusion"] != "success" or run["actor"]["id"] != job["owner_id"]):
+            raise Conflict(error)
+        return run["workflow_id"], check["name"]
+
+    required = {workflow(r, job["sha"], False) for r in failures}
+    passed = {workflow(r, fix, True) for r in checks if r["conclusion"] == "success"
+              and r["name"] in {name for _, name in required}
+              and (r.get("app") or {}).get("id") == 15368}
+    if not required.issubset(passed):
+        raise Conflict(error)
+    return dict(repair_sha=fix, repair_checks=len(checks) + statuses,
+                failed_check_ids=[r["id"] for r in failures], review_run_ids=sorted(runs))
+
+
+def inspect_pr(job, number, uid, verify=False, *, automatic=False, allow_repair=False):
     repo = job["repo"]
     rid, owner = job["repo_id"], job["owner_id"]
     data = github(f"repos/{repo}/pulls/{number}")
@@ -295,20 +373,16 @@ def inspect_pr(job, number, uid, verify=False, *, automatic=False):
                     or datetime.fromisoformat(data["merged_at"].replace("Z", "+00:00")).timestamp()
                     <= job["submitted_at"]):
                 raise Conflict("Publisher review required")
-        runs = github(f"repos/{repo}/commits/{sha}/check-runs?per_page=100")
-        if runs["total_count"] != len(runs["check_runs"]) or any(
-            r["status"] != "completed" or r["conclusion"] not in ("success", "neutral", "skipped")
-            for r in runs["check_runs"]
-        ):
-            raise Conflict("Checks incomplete or unsuccessful")
-        status = github(f"repos/{repo}/commits/{sha}/status")
-        if status["total_count"] and status["state"] != "success":
-            raise Conflict("Commit status has not passed")
-        if automatic and not (status["total_count"] or any(
-            run["conclusion"] == "success" for run in runs["check_runs"]
-        )):
+        checks, statuses = check_results(repo, sha)
+        failures = [r for r in checks if r["conclusion"] not in ("success", "neutral", "skipped")]
+        evidence = dict(merge_sha=data["merge_commit_sha"], checks=len(checks) + statuses)
+        if failures:
+            if not allow_repair or automatic or any(r["conclusion"] != "failure" for r in failures):
+                raise Conflict("Checks incomplete or unsuccessful")
+            evidence.update(repair_evidence(job, data["merge_commit_sha"], base["default_branch"], failures))
+        if automatic and not (statuses or any(run["conclusion"] == "success" for run in checks)):
             raise Conflict("No successful check yet")
-        return dict(merge_sha=data["merge_commit_sha"], checks=runs["total_count"] + status["total_count"])
+        return evidence
     return dict(sha=sha, pr=number, author=uid)
 
 
@@ -339,7 +413,8 @@ def review(market, user, task, body, *, automatic=False):
         if job["state"] != "submitted" or body.sha != job["sha"]:
             raise Conflict("Specify the reviewed head SHA")
         if action == "verify":
-            evidence = inspect_pr(job, job["pr"], job["author"], True, automatic=automatic)
+            evidence = inspect_pr(job, job["pr"], job["author"], True, automatic=automatic,
+                                  allow_repair=uid == job["owner_id"] and not automatic)
             if automatic:
                 evidence["verified_by_merge"] = True
     elif job["state"] != "open":

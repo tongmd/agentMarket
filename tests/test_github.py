@@ -518,3 +518,62 @@ def test_owner_merge_requires_live_assignment_checks_and_exact_head(community, m
     assert review(client, owner, task, "verify", sha=SHA)["verified_by_merge"]
     rows = contributions(client, owner)
     assert len(rows) == 1 and rows[0]["points"] == "40" and rows[0]["prs"] == 1
+
+
+def test_repaired_merge_requires_owner_review_and_matching_evidence(community, monkeypatch):
+    client, auth, pulls = community
+    owner, worker = auth[gh.ADMIN], auth[333]
+    join(client, auth, 333)
+    task = publish(client, owner, 60)
+    pr = pull(pulls, 333, 7)
+    merge, fix = pr["merge_commit_sha"], "b" * 40
+    review(client, worker, task, "submit", pr=7)
+    api = gh.github
+
+    def check(number, result):
+        return dict(id=number, status="completed", name="test", conclusion=result, app={"id": 15368},
+                    details_url=f"https://github.com/{REPO}/actions/runs/{number}/job/1")
+
+    failed, passed = check(10, "failure"), check(11, "success")
+    parent = {"sha": merge}
+    file = {"filename": "community.css"}
+    run = dict(workflow_id=12, head_sha=fix, repository={"id": gh.PROJECTS[REPO][0]},
+               event="push", head_branch="main", conclusion="success", actor={"id": gh.ADMIN})
+    history = dict(status="ahead", merge_base_commit={"sha": merge}, commits=[dict(sha=fix, parents=[parent])])
+    responses = {
+        f"commits/{SHA}/check-runs?per_page=100": dict(total_count=1, check_runs=[failed]),
+        f"commits/{fix}/check-runs?per_page=100": dict(total_count=1, check_runs=[passed]),
+        f"compare/{merge}...main?per_page=100": history,
+        f"commits/{fix}": dict(sha=fix, files=[file]),
+        "pulls/7/files?per_page=100": [{"filename": "community.css"}],
+        "actions/runs/10": dict(run, head_sha=SHA, conclusion="failure"),
+        "actions/runs/11": run,
+    }
+
+    def fake(path):
+        key = path.removeprefix(f"repos/{REPO}/")
+        return responses[key] if key in responses else api(path)
+
+    monkeypatch.setattr(gh, "github", fake)
+    review(client, worker, task, "verify", sha=SHA, status=403)
+    review(client, owner, task, "verify", sha=fix, status=409)
+    for obj, key, value in [
+        (failed, "status", "queued"), (failed, "conclusion", "cancelled"),
+        (history, "status", "diverged"), (parent, "sha", "c" * 40), (file, "filename", "unrelated"),
+        (passed, "conclusion", "failure"), (passed, "conclusion", "skipped"), (passed, "name", "deploy"),
+        (run, "workflow_id", 13), (run, "head_branch", "other"), (run, "actor", {"id": 333}),
+        (run, "head_sha", SHA), (run, "event", "pull_request"), (run, "conclusion", "failure"),
+    ]:
+        old, obj[key] = obj[key], value
+        review(client, owner, task, "verify", sha=SHA, status=409)
+        obj[key] = old
+    assert contributions(client, owner) == []
+    with ThreadPoolExecutor(12) as pool:
+        results = list(pool.map(lambda _: client.post(
+            f"{API}/tasks/{task}", headers=owner, json=dict(action="verify", sha=SHA)
+        ).status_code, range(48)))
+    assert 200 in results and set(results) <= {200, 409}
+    job = review(client, owner, task, "verify", sha=SHA)
+    assert job["sha"] == SHA and job["repair_sha"] == fix and job["merge_sha"] == merge
+    assert job["failed_check_ids"] == [10] and job["review_run_ids"] == ["10", "11"]
+    assert contributions(client, owner) == [score(REPO, 333, 60, 60, 1)]
