@@ -253,10 +253,11 @@ function renderProjects(){
     if(storage.fhRepo===p.repo)opt.selected=true
     const card=el(box,'article')
     el(card,'h3',projectName(p.repo))
-    el(card,'p',p.repo)
+    el(card,'p',p.repo,'repo-pill')
     const own=apps.find(a=>a.repo===p.repo&&a.uid===me?.github_id)
     const joined=me&&(me.github_id===p.owner_id||own?.status==='approved')
-    button(card,joined?['Open project', '进入项目']:own?.status==='pending'?['View application', '查看申请进度']:['Explore / join', '了解 / 申请加入'],()=>chooseProject(p.repo))
+    const actions=el(card,'div','','card-actions')
+    button(actions,joined?['Open project', '进入项目']:own?.status==='pending'?['View application', '查看申请进度']:['Explore / join', '了解 / 申请加入'],()=>chooseProject(p.repo))
   }
 }
 function renderLiveTasks(){
@@ -272,13 +273,14 @@ function renderLiveTasks(){
   localize($('live-updated'),'Just updated · Refreshes every 30 seconds','刚刚更新 · 每 30 秒刷新')
   for(const j of rows.slice(0,6)){
     const card=el(box,'article')
-    const meta=el(card,'div','','section-heading')
-    el(meta,'p',projectName(j.repo))
-    el(meta,'span',[j.credits+' points',j.credits+' 积分'],'points')
+    const meta=el(card,'div','','card-heading')
+    el(meta,'p',j.repo,'repo-pill')
+    el(meta,'span',[j.credits+' pts',j.credits+' 积分'],'points-pill')
     const title=el(card,'h3',j.title,'task-title')
     title.title=j.title
     el(card,'p',j.assignee_id===me.github_id?['Assigned to me', '指派给我']:j.assignee_id?['Assigned to a member', '已指派成员']:['Open for submission', '开放提交'])
-    button(card,['View task', '查看任务'],()=>chooseProject(j.repo,j.id))
+    const actions=el(card,'div','','card-actions')
+    button(actions,['View task', '查看任务'],()=>chooseProject(j.repo,j.id))
   }
   if(rows.length>6)el(box,'p',['Showing the latest 6. Open a project to see all its tasks.', '显示最新 6 项；在项目工作区查看全部任务。'])
 }
@@ -319,7 +321,7 @@ async function refresh(){
       taskError()
       if(!storage.fhKey){
         me=undefined;apps=[];jobs=[];proposals=[];contributions=[]
-        localize($('login'),'Sign in with GitHub','GitHub 登录')
+        localize($('login'),'GitHub sign in','GitHub 登录')
         localize($('intro'),'Your session expired. Please sign in again.','登录已过期，请重新登录。')
         renderLiveTasks()
         $('proposal').hidden=true
@@ -334,7 +336,7 @@ async function refresh(){
   }else{
     const expired=!!me
     me=undefined;apps=[];jobs=[];proposals=[];contributions=[]
-    localize($('login'),'Sign in with GitHub','GitHub 登录')
+    localize($('login'),'GitHub sign in','GitHub 登录')
     if(expired)localize($('intro'),'Your session expired. Please sign in again.','登录已过期，请重新登录。')
     $('inbox').hidden=true
   }

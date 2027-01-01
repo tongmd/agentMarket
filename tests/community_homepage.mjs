@@ -47,18 +47,65 @@ export async function testCommunityHomepage(page, base, credentials) {
     const englishPrompt = await text('#prompt');
     assert.equal(await page.$eval('#prompt', n => n.lang), 'en');
     assert.doesNotMatch(englishPrompt, /\p{Script=Han}/u);
-    assert.match(englishPrompt, /fairhand submit TASK_ID PR_NUMBER/);
+    for (const phrase of [
+      'https://fairhand.ulemii.com/community', 'GitHub CLI', 'Codex CLI', 'Node.js 20+',
+      'fairhand me', 'gh api user', 'fairhand list', 'fairhand applications', 'fairhand tasks',
+      '24 hours', '20%', 'paid overage', 'fairhand submit TASK_ID PR_NUMBER',
+    ]) assert(englishPrompt.includes(phrase), `Autopilot prompt is missing: ${phrase}`);
+    for (const requirement of [
+      /hourly/i, /weekly/i, /at most one task/i, /stop at reset/i,
+      /lock/i, /saved reset timestamp/i, /isolated/i, /default branch/i,
+      /read-only dry run/i, /without pushing code or submitting a PR/i,
+      /pending approvals/i, /quota source/i, /next check/i, /scheduler location/i,
+      /logs/i, /pause/i, /resume/i, /uninstall/i, /confirm/i,
+      /Only start work in the final 24 hours before reset\./,
+      /Keep at least 20% of the weekly allowance in reserve\./,
+      /Never enable paid overage\./,
+      /Pause if quota, timing or permissions cannot be verified\./,
+      /execution environment I have already authorized/i,
+      /only projects I have explicitly approved/i,
+      /Wait for membership approval/i,
+      /Do not request repository write access automatically/i,
+      /Never ask me to paste credentials into chat/i,
+      /respect assignments/i, /Never merge or verify your own submission/i,
+      /confirmation before activating automation/i,
+    ]) assert.match(englishPrompt, requirement, `Autopilot prompt must retain ${requirement}`);
+    let reportedValidationLocale = false;
     const assertEnglishUI = async () => {
       const content = await page.evaluate(() => {
         const body = document.body.cloneNode(true);
-        body.querySelector('#language').remove();
+        for (const option of body.querySelectorAll('#language option')) option.remove();
         for (const script of body.querySelectorAll('script')) script.remove();
-        return body.textContent + [...body.querySelectorAll('[aria-label], [placeholder]')]
-          .map(n => (n.getAttribute('aria-label') || '') + (n.getAttribute('placeholder') || '')).join('');
+        const attributes = ['aria-label', 'aria-description', 'placeholder', 'title', 'alt'];
+        return {
+          ui: body.textContent + [...body.querySelectorAll('*')]
+            .map(n => attributes.map(name => n.getAttribute(name) || '').join('')).join(''),
+          metadata: document.title + [...document.head.querySelectorAll('meta[content]')]
+            .map(n => n.content).join(''),
+          // Native form errors follow the browser locale, independently of the app language.
+          browserLanguage: navigator.language,
+          validation: [...document.querySelectorAll('input, select, textarea')]
+            .map(n => n.validationMessage).join(''),
+        };
       });
-      assert.doesNotMatch(content, /\p{Script=Han}/u, 'English UI must not retain hardcoded Chinese');
+      for (const kind of ['ui', 'metadata']) {
+        assert.doesNotMatch(content[kind], /\p{Script=Han}/u, `English ${kind} must contain zero Han characters`);
+      }
+      if (content.browserLanguage.toLowerCase().startsWith('en')) {
+        assert.doesNotMatch(content.validation, /\p{Script=Han}/u, 'English validation must contain zero Han characters');
+      } else if (!reportedValidationLocale) {
+        console.log(`NOTE native validation Han check skipped for browser locale ${content.browserLanguage}; app UI, metadata and prompt checks remain strict.`);
+        reportedValidationLocale = true;
+      }
     };
     await assertEnglishUI();
+    assert.equal(await page.$$eval('.hero-card .flow-step', nodes => nodes.length), 3);
+    assert.equal(await page.$$eval('#safety article', nodes => nodes.length), 2);
+    assert(await page.$('#quick-start .prompt-editor .prompt-chrome'), 'Prompt has editor chrome');
+    assert(await page.$('#quick-start .guardrail-pills'), 'Prompt has visible quota guardrails');
+    assert.equal(await page.$eval('#quick-start', n => n.nextElementSibling.id), 'safety');
+    assert.match(await text('.rules'), /10\s*[×*]\s*(?:your|user)\s+points\s*>\s*3\s*[×*]\s*(?:all|total|project)\s+(?:project\s+)?points/i,
+      'Publishing rule exposes its exact integer comparison');
     assert.equal(await page.$$eval('#live-tasks article', n => n.length), 0);
     assert((await page.$$eval('#project-list article', n => n.length)) > 0);
     assert.equal(await page.$('#publish-task'), null);
@@ -73,23 +120,57 @@ export async function testCommunityHomepage(page, base, credentials) {
     assert.equal(await text('#prompt'), englishPrompt);
     assert.equal(await page.$eval('#prompt', n => n.lang), 'en');
 
-    // Check the complete hero in both languages, including the primary action.
+    // Measure every requested language/viewport pair before testing transient copied labels.
     for (const language of ['en', 'zh-CN']) {
       await setLanguage(language);
       for (const [width, height] of [[320, 640], [375, 667], [390, 844], [1440, 1000]]) {
         await page.setViewport({width, height});
         await page.evaluate(() => window.scrollTo(0, 0));
-        const layout = await page.evaluate(() => ({
-          right: document.documentElement.scrollWidth,
-          viewport: innerWidth,
-          actionBottom: document.querySelector('.hero [data-copy-prompt]').getBoundingClientRect().bottom,
-          title: document.querySelector('h1').getBoundingClientRect().top,
-          targets: [...document.querySelectorAll('.hero button, .site-header button, .site-header nav a, #language')].map(n => n.getBoundingClientRect().height),
-        }));
-        assert(layout.right <= layout.viewport, `Horizontal overflow in ${language} at ${width}px`);
-        assert(layout.actionBottom <= height, `Hero CTA below first fold in ${language} at ${width}×${height}: ${layout.actionBottom}`);
+        const layout = await page.evaluate(() => {
+          const rect = selector => {
+            const {x, y, width, height, bottom, right} = document.querySelector(selector).getBoundingClientRect();
+            return {x, y, width, height, bottom, right};
+          };
+          const targets = [...document.querySelectorAll('.hero button, .hero a, .site-header a, .site-header button, #language')]
+            .filter(n => n.getClientRects().length && getComputedStyle(n).visibility !== 'hidden')
+            .map(n => ({selector: n.id || n.className || n.tagName, width: n.getBoundingClientRect().width, height: n.getBoundingClientRect().height}));
+          return {
+            scrollWidth: document.documentElement.scrollWidth,
+            viewport: innerWidth,
+            action: rect('.hero [data-copy-prompt]'),
+            copy: rect('.hero-copy'), card: rect('.hero-card'),
+            title: rect('h1').y,
+            columns: getComputedStyle(document.querySelector('.hero-grid')).gridTemplateColumns,
+            targets,
+            actionBeforeCard: Boolean(document.querySelector('.hero [data-copy-prompt]')
+              .compareDocumentPosition(document.querySelector('.hero-card')) & Node.DOCUMENT_POSITION_FOLLOWING),
+          };
+        });
+        assert(layout.scrollWidth <= layout.viewport, `Horizontal overflow in ${language} at ${width}px`);
+        assert(layout.action.y >= 0 && layout.action.bottom <= height,
+          `Hero CTA below first fold in ${language} at ${width}×${height}: ${layout.action.bottom}`);
         assert(layout.title >= 0);
-        assert(layout.targets.every(h => h >= 44), `Touch target under 44px in ${language}`);
+        assert(layout.targets.every(t => t.width >= 44 && t.height >= 44),
+          `Touch target under 44×44px in ${language} at ${width}px: ${JSON.stringify(layout.targets)}`);
+        assert(layout.actionBeforeCard, 'Hero visual must follow its primary action in the DOM');
+        if (width >= 960) {
+          assert(layout.card.x >= layout.copy.right, `Desktop hero must have two columns: ${language}`);
+          assert(layout.card.y < layout.copy.bottom && layout.card.bottom > layout.copy.y,
+            `Desktop hero columns occupy the same row: ${language}`);
+        } else {
+          assert(layout.card.y >= layout.copy.bottom, `Mobile hero must have a single column: ${language}`);
+        }
+        if (language === 'en') await assertEnglishUI();
+        console.log('MEASURE homepage ' + JSON.stringify({
+          language, viewport: `${width}×${height}`,
+          scrollWidth: layout.scrollWidth,
+          ctaTop: Number(layout.action.y.toFixed(2)),
+          ctaBottom: Number(layout.action.bottom.toFixed(2)),
+          foldSpace: Number((height - layout.action.bottom).toFixed(2)),
+          minimumTargetWidth: Number(Math.min(...layout.targets.map(t => t.width)).toFixed(2)),
+          minimumTargetHeight: Number(Math.min(...layout.targets.map(t => t.height)).toFixed(2)),
+          heroColumns: width >= 960 ? 2 : 1,
+        }));
       }
     }
     await page.browserContext().overridePermissions(base, ['clipboard-read', 'clipboard-sanitized-write']);
@@ -201,6 +282,11 @@ export async function testCommunityHomepage(page, base, credentials) {
     assert.match(await text('#live-tasks'), /60 积分/);
     assert.match(await text('#live-tasks'), /<img src=x onerror=alert\(1\)>/);
     assert.equal(await page.$('#live-tasks img'), null);
+    await setLanguage('en');
+    assert.equal(await text('#live-tasks .points-pill'), '60 pts');
+    await assertEnglishUI();
+    await setLanguage('zh-CN');
+    assert.equal(await text('#live-tasks .points-pill'), '60 积分');
     await click('#live-tasks button', '查看任务');
     await page.waitForSelector('#tasks article[id]');
     await goto(credentials.member);
@@ -209,6 +295,10 @@ export async function testCommunityHomepage(page, base, credentials) {
     await page.evaluate(() => updateLive());
     assert.match(await text('#live-task-status'), /加载失败/);
     assert.equal(await page.$$eval('#live-tasks article', n => n.length), 0);
+    await setLanguage('en');
+    await assertEnglishUI();
+    assert.match(await text('#live-task-status'), /could not load/i);
+    await setLanguage('zh-CN');
     responseOverride = undefined;
     await page.evaluate(() => updateLive());
     assert.match(await text('#live-tasks'), /Homepage test/);
@@ -219,6 +309,10 @@ export async function testCommunityHomepage(page, base, credentials) {
     assert.equal(await page.$eval('#tasks', n => n.hidden), true);
     assert.equal(await page.$$eval('#live-tasks article', n => n.length), 0);
     assert.equal(await page.$eval('#proposal', n => n.hidden), true);
+    await setLanguage('en');
+    await assertEnglishUI();
+    assert.match(await text('#login'), /GitHub sign in/);
+    await setLanguage('zh-CN');
     console.log('PASS real publication/live task, exact >30% UI threshold, safe text, language switching/polling preserve forms, failures and expired session');
   } finally {
     responseOverride = undefined;

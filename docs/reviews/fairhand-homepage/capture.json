@@ -1,6 +1,6 @@
 {
-  "baseline": "f392c7f",
-  "capturedAt": "2026-12-31T09:36:14.582Z",
+  "baseline": "origin/main",
+  "capturedAt": "2027-01-01T13:55:50.469Z",
   "catalogSource": "https://fairhand.ulemii.com/api/github/repos",
   "catalog": [
     {
@@ -32,6 +32,110 @@
       "repo": "tongmd/canon",
       "id": 1485991013,
       "owner_id": 51976945
+    }
+  ],
+  "viewports": [
+    [
+      "small-mobile",
+      320,
+      640
+    ],
+    [
+      "mobile",
+      375,
+      667
+    ],
+    [
+      "large-mobile",
+      390,
+      844
+    ],
+    [
+      "desktop",
+      1440,
+      1000
+    ]
+  ],
+  "measurements": [
+    {
+      "language": "en",
+      "width": 320,
+      "height": 640,
+      "scrollWidth": 320,
+      "ctaTop": 403.171875,
+      "ctaBottom": 451.171875,
+      "minimumTargetWidth": 67.390625,
+      "minimumTargetHeight": 44
+    },
+    {
+      "language": "zh-CN",
+      "width": 320,
+      "height": 640,
+      "scrollWidth": 320,
+      "ctaTop": 382.171875,
+      "ctaBottom": 430.171875,
+      "minimumTargetWidth": 51.6875,
+      "minimumTargetHeight": 44
+    },
+    {
+      "language": "en",
+      "width": 375,
+      "height": 667,
+      "scrollWidth": 375,
+      "ctaTop": 382.171875,
+      "ctaBottom": 430.171875,
+      "minimumTargetWidth": 67.390625,
+      "minimumTargetHeight": 44
+    },
+    {
+      "language": "zh-CN",
+      "width": 375,
+      "height": 667,
+      "scrollWidth": 375,
+      "ctaTop": 331.28125,
+      "ctaBottom": 379.28125,
+      "minimumTargetWidth": 51.6875,
+      "minimumTargetHeight": 44
+    },
+    {
+      "language": "en",
+      "width": 390,
+      "height": 844,
+      "scrollWidth": 390,
+      "ctaTop": 432,
+      "ctaBottom": 480,
+      "minimumTargetWidth": 72.171875,
+      "minimumTargetHeight": 44
+    },
+    {
+      "language": "zh-CN",
+      "width": 390,
+      "height": 844,
+      "scrollWidth": 390,
+      "ctaTop": 410.3125,
+      "ctaBottom": 458.3125,
+      "minimumTargetWidth": 55.6875,
+      "minimumTargetHeight": 44
+    },
+    {
+      "language": "en",
+      "width": 1440,
+      "height": 1000,
+      "scrollWidth": 1440,
+      "ctaTop": 429.9375,
+      "ctaBottom": 477.9375,
+      "minimumTargetWidth": 97.484375,
+      "minimumTargetHeight": 44
+    },
+    {
+      "language": "zh-CN",
+      "width": 1440,
+      "height": 1000,
+      "scrollWidth": 1440,
+      "ctaTop": 429.9375,
+      "ctaBottom": 477.9375,
+      "minimumTargetWidth": 79.6875,
+      "minimumTargetHeight": 44
     }
   ],
   "languages": {
