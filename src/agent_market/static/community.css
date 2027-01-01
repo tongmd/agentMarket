@@ -486,9 +486,7 @@ main { max-width: 1180px; padding: 16px 20px 48px; gap: 36px; }
 .header-actions { display: flex; align-items: center; flex-wrap: nowrap; gap: 8px; }
 #language { width: 110px; flex: 0 0 auto; min-height: 44px; background-color: var(--canvas); border-color: var(--hairline); }
 button, a.primary, .text-action, summary, select, input { min-height: 44px; }
-.hero { padding: 2px 0 8px; }
-.hero-grid { display: grid; gap: 28px; align-items: center; min-width: 0; }
-.hero-copy { display: flex; flex-direction: column; align-items: flex-start; gap: 16px; min-width: 0; }
+.hero { width: 100%; max-width: 960px; padding: 2px 0 8px; gap: 16px; align-items: flex-start; }
 .eyebrow { color: var(--primary); font-size: 12px; font-weight: 650; line-height: 1.5; letter-spacing: .025em; }
 .hero h1 { font-size: clamp(30px, 4.3vw, 52px); line-height: 1.14; letter-spacing: -.045em; font-weight: 720; }
 .hero h1 span { color: var(--primary); }
@@ -499,15 +497,6 @@ button, a.primary, .text-action, summary, select, input { min-height: 44px; }
 .text-action { display: inline-flex; gap: 10px; align-items: center; font-size: 14px; font-weight: 500; }
 .hero-note, .muted { color: var(--ink-secondary); font-size: 13px; }
 .hero-note { line-height: 1.6; }
-.hero-card { min-width: 0; padding: 24px; border: 1px solid var(--hairline); border-radius: 24px; background: var(--surface-soft); }
-.hero-card > .eyebrow, .hero-card > .card-label, .hero-card > .flow-title { display: inline-flex; padding: 5px 11px; border: 1px solid var(--hairline); border-radius: var(--radius-pill); background: var(--canvas); color: var(--ink-secondary); font-size: 12px; line-height: 1.5; font-weight: 600; }
-.value-flow { list-style: none; padding: 0; margin: 20px 0 0; display: flex; flex-direction: column; gap: 0; }
-.value-flow li { display: flex; align-items: center; gap: 14px; position: relative; padding: 18px 0; min-width: 0; }
-.value-flow li + li { border-top: 1px solid var(--hairline); }
-.flow-badge { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 38px; height: 38px; border: 1px solid rgba(0, 102, 204, .12); border-radius: 12px; background: var(--canvas); color: var(--primary); font-family: var(--font-mono); font-size: 13px; font-weight: 600; }
-.value-flow li > div { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.value-flow strong { font-size: 16px; line-height: 1.4; font-weight: 600; }
-.value-flow small { color: var(--ink-secondary); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
 h3 { margin: 0; font-size: 18px; line-height: 1.4; overflow-wrap: anywhere; }
 .steps { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; }
 .steps li { min-width: 0; background: var(--surface-soft); border: 1px solid var(--hairline); border-radius: var(--radius-lg); padding: 22px; }
@@ -569,8 +558,7 @@ footer a { min-height: 44px; display: inline-flex; align-items: center; }
 @media (min-width: 700px) {
   main { padding: 28px 32px 64px; gap: 48px; }
   .site-header { flex-wrap: nowrap; }
-  .hero { padding: 16px 0 12px; }
-  .hero-copy { gap: 22px; }
+  .hero { padding: 16px 0 12px; gap: 22px; }
   .hero-description { font-size: 17px; line-height: 1.7; }
   .steps, .card-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .safety-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -578,8 +566,6 @@ footer a { min-height: 44px; display: inline-flex; align-items: center; }
 }
 @media (min-width: 960px) {
   main { gap: 56px; }
-  .hero-grid { grid-template-columns: minmax(0, 1.2fr) minmax(300px, .8fr); gap: 48px; }
-  .hero-card { padding: 28px; }
   .hero h1 { font-size: clamp(28px, 3.7vw, 46px); }
   .hero-description { font-size: 16px; }
   .hero-note { max-width: 450px; font-size: 12px; }
@@ -597,10 +583,7 @@ footer a { min-height: 44px; display: inline-flex; align-items: center; }
   .site-header nav a { padding: 8px 4px; font-size: 12px; }
   .hero h1 { font-size: 30px; }
   .hero-description { font-size: 14px; line-height: 1.55; }
-  .hero-copy { gap: 14px; }
-  .hero-card { padding: 20px; }
-  .value-flow { margin-top: 12px; }
-  .value-flow li { padding: 14px 0; }
+  .hero { gap: 14px; }
   .section-heading { align-items: flex-start; }
   .step-header { margin-bottom: 14px; }
   .prompt-chrome { padding: 10px 12px; }
@@ -615,7 +598,7 @@ footer a { min-height: 44px; display: inline-flex; align-items: center; }
   .site-header nav a { font-size: 11px; }
   .hero h1 { font-size: 26px; line-height: 1.15; }
   .hero .eyebrow { font-size: 11px; letter-spacing: 0; }
-  .hero-copy { gap: 12px; }
+  .hero { gap: 12px; }
   .hero-description { font-size: 14px; line-height: 1.5; }
   .hero-actions .primary { padding-inline: 18px; font-size: 13px; }
   .hero-note { font-size: 12px; }

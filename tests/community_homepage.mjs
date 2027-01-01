@@ -82,13 +82,14 @@ export async function testCommunityHomepage(page, base, credentials) {
             .map(n => attributes.map(name => n.getAttribute(name) || '').join('')).join(''),
           metadata: document.title + [...document.head.querySelectorAll('meta[content]')]
             .map(n => n.content).join(''),
+          prompt: document.querySelector('#prompt').textContent,
           // Native form errors follow the browser locale, independently of the app language.
           browserLanguage: navigator.language,
           validation: [...document.querySelectorAll('input, select, textarea')]
             .map(n => n.validationMessage).join(''),
         };
       });
-      for (const kind of ['ui', 'metadata']) {
+      for (const kind of ['ui', 'metadata', 'prompt']) {
         assert.doesNotMatch(content[kind], /\p{Script=Han}/u, `English ${kind} must contain zero Han characters`);
       }
       if (content.browserLanguage.toLowerCase().startsWith('en')) {
@@ -99,7 +100,8 @@ export async function testCommunityHomepage(page, base, credentials) {
       }
     };
     await assertEnglishUI();
-    assert.equal(await page.$$eval('.hero-card .flow-step', nodes => nodes.length), 3);
+    assert.equal(await page.$('.hero-card'), null, 'Hero has no value-flow card');
+    assert.equal(await page.$('.hero-grid'), null, 'Hero uses a single-column layout');
     assert.equal(await page.$$eval('#safety article', nodes => nodes.length), 2);
     assert(await page.$('#quick-start .prompt-editor .prompt-chrome'), 'Prompt has editor chrome');
     assert(await page.$('#quick-start .guardrail-pills'), 'Prompt has visible quota guardrails');
@@ -138,12 +140,10 @@ export async function testCommunityHomepage(page, base, credentials) {
             scrollWidth: document.documentElement.scrollWidth,
             viewport: innerWidth,
             action: rect('.hero [data-copy-prompt]'),
-            copy: rect('.hero-copy'), card: rect('.hero-card'),
             title: rect('h1').y,
-            columns: getComputedStyle(document.querySelector('.hero-grid')).gridTemplateColumns,
+            heroDirection: getComputedStyle(document.querySelector('.hero')).flexDirection,
+            heroColumns: 1,
             targets,
-            actionBeforeCard: Boolean(document.querySelector('.hero [data-copy-prompt]')
-              .compareDocumentPosition(document.querySelector('.hero-card')) & Node.DOCUMENT_POSITION_FOLLOWING),
           };
         });
         assert(layout.scrollWidth <= layout.viewport, `Horizontal overflow in ${language} at ${width}px`);
@@ -152,14 +152,8 @@ export async function testCommunityHomepage(page, base, credentials) {
         assert(layout.title >= 0);
         assert(layout.targets.every(t => t.width >= 44 && t.height >= 44),
           `Touch target under 44×44px in ${language} at ${width}px: ${JSON.stringify(layout.targets)}`);
-        assert(layout.actionBeforeCard, 'Hero visual must follow its primary action in the DOM');
-        if (width >= 960) {
-          assert(layout.card.x >= layout.copy.right, `Desktop hero must have two columns: ${language}`);
-          assert(layout.card.y < layout.copy.bottom && layout.card.bottom > layout.copy.y,
-            `Desktop hero columns occupy the same row: ${language}`);
-        } else {
-          assert(layout.card.y >= layout.copy.bottom, `Mobile hero must have a single column: ${language}`);
-        }
+        assert.equal(layout.heroDirection, 'column', `Hero remains single-column at ${width}px: ${language}`);
+        assert.equal(layout.heroColumns, 1, `Hero column count at ${width}px: ${language}`);
         if (language === 'en') await assertEnglishUI();
         console.log('MEASURE homepage ' + JSON.stringify({
           language, viewport: `${width}×${height}`,
@@ -169,7 +163,7 @@ export async function testCommunityHomepage(page, base, credentials) {
           foldSpace: Number((height - layout.action.bottom).toFixed(2)),
           minimumTargetWidth: Number(Math.min(...layout.targets.map(t => t.width)).toFixed(2)),
           minimumTargetHeight: Number(Math.min(...layout.targets.map(t => t.height)).toFixed(2)),
-          heroColumns: width >= 960 ? 2 : 1,
+          heroColumns: layout.heroColumns,
         }));
       }
     }

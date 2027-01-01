@@ -1,6 +1,6 @@
 {
   "baseline": "origin/main",
-  "capturedAt": "2027-01-01T13:55:50.469Z",
+  "capturedAt": "2027-01-01T15:26:41.122Z",
   "catalogSource": "https://fairhand.ulemii.com/api/github/repos",
   "catalog": [
     {
@@ -62,8 +62,8 @@
       "width": 320,
       "height": 640,
       "scrollWidth": 320,
-      "ctaTop": 403.171875,
-      "ctaBottom": 451.171875,
+      "ctaTop": 454.0625,
+      "ctaBottom": 502.0625,
       "minimumTargetWidth": 67.390625,
       "minimumTargetHeight": 44
     },
@@ -72,8 +72,8 @@
       "width": 320,
       "height": 640,
       "scrollWidth": 320,
-      "ctaTop": 382.171875,
-      "ctaBottom": 430.171875,
+      "ctaTop": 352.28125,
+      "ctaBottom": 400.28125,
       "minimumTargetWidth": 51.6875,
       "minimumTargetHeight": 44
     },
@@ -82,8 +82,8 @@
       "width": 375,
       "height": 667,
       "scrollWidth": 375,
-      "ctaTop": 382.171875,
-      "ctaBottom": 430.171875,
+      "ctaTop": 373.28125,
+      "ctaBottom": 421.28125,
       "minimumTargetWidth": 67.390625,
       "minimumTargetHeight": 44
     },
@@ -92,8 +92,8 @@
       "width": 375,
       "height": 667,
       "scrollWidth": 375,
-      "ctaTop": 331.28125,
-      "ctaBottom": 379.28125,
+      "ctaTop": 352.28125,
+      "ctaBottom": 400.28125,
       "minimumTargetWidth": 51.6875,
       "minimumTargetHeight": 44
     },
@@ -102,8 +102,8 @@
       "width": 390,
       "height": 844,
       "scrollWidth": 390,
-      "ctaTop": 432,
-      "ctaBottom": 480,
+      "ctaTop": 453.6875,
+      "ctaBottom": 501.6875,
       "minimumTargetWidth": 72.171875,
       "minimumTargetHeight": 44
     },
@@ -112,8 +112,8 @@
       "width": 390,
       "height": 844,
       "scrollWidth": 390,
-      "ctaTop": 410.3125,
-      "ctaBottom": 458.3125,
+      "ctaTop": 376.125,
+      "ctaBottom": 424.125,
       "minimumTargetWidth": 55.6875,
       "minimumTargetHeight": 44
     },
