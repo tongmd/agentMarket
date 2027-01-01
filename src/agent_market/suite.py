@@ -10,6 +10,7 @@ from fastapi import Depends, Header, HTTPException, Request, Response
 BASE = "/api/github/suite"
 CANON = "http://127.0.0.1:19527/"
 READ = {
+    "health",
     "v1/protocol",
     "v1/clients",
     "v1/memory",
@@ -90,7 +91,8 @@ def install(app, market, user, projects, write):
                 raise HTTPException(403)
             return f"github-{row[0]}"
 
-    @app.api_route(BASE + "/canon/{path:path}", methods=["GET", "POST"])
+    @app.get(BASE + "/canon/{path:path}")
+    @app.post(BASE + "/canon/{path:path}")
     def proxy(path: str, request: Request, owner=Depends(account), body: dict | None = None):
         post = request.method == "POST"
         if path not in (WRITE if post else READ):
