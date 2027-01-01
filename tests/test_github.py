@@ -481,3 +481,40 @@ def test_canon_denial_does_not_rollback_concurrent_admissions(community):
 
     with ThreadPoolExecutor(8) as pool:
         assert list(pool.map(issue, range(8))) == [403, 200] * 4
+
+
+def test_owner_merge_requires_live_assignment_checks_and_exact_head(community, monkeypatch):
+    client, auth, pulls = community
+    market = client.app.state.market
+    owner, worker = auth[gh.ADMIN], auth[333]
+    join(client, auth, 333)
+    body = dict(repo=REPO, credits=40, title="Port", request_id=str(uuid4()), assignee_id=333)
+    task = client.post(f"{API}/tasks", headers=owner, json=body).json()["id"]
+    pr = pull(pulls, 333, 7)
+    pr.update(merged=False, merged_by={"id": gh.ADMIN})
+    review(client, worker, task, "submit", pr=7)
+    assert gh.reconcile_merge(market) == task
+    pr["merged"] = True
+    for key, invalid in [("merged_by", {"id": 444}), ("merged_at", "2026-01-01T00:00:00Z"),
+                         ("head", {"sha": "a" * 40})]:
+        saved, pr[key] = pr[key], invalid
+        assert gh.reconcile_merge(market) == task
+        pr[key] = saved
+    original = gh.github
+    for result in ("failure", "skipped", "pending"):
+        def failed(path):
+            if path.endswith("/status"):
+                return dict(total_count=0)
+            if "/check-runs?" in path:
+                return dict(total_count=1, check_runs=[dict(status="completed", conclusion=result)])
+            return original(path)
+        monkeypatch.setattr(gh, "github", failed)
+        gh.reconcile_merge(market)
+    assert contributions(client, owner) == []
+    monkeypatch.setattr(gh, "github", original)
+    with ThreadPoolExecutor(12) as pool:
+        list(pool.map(lambda _: gh.reconcile_merge(market), range(48)))
+    assert gh.reconcile_merge(market) == ""
+    assert review(client, owner, task, "verify", sha=SHA)["verified_by_merge"]
+    rows = contributions(client, owner)
+    assert len(rows) == 1 and rows[0]["points"] == "40" and rows[0]["prs"] == 1

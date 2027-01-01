@@ -87,7 +87,9 @@ fairhand verify TASK_ID HEAD_SHA
 fairhand contributions OWNER/REPO
 ```
 
-Use the full **PR head SHA recorded by Fairhand**, not the merge commit SHA. Fairhand checks the author, target repository/default branch, exact revision, merge and available GitHub checks/statuses before crediting the PR once. A merge alone does not credit the task. Only its publisher can verify it; contributors cannot verify their own submission.
+Use the full **PR head SHA recorded by Fairhand**, not the merge commit SHA. Fairhand checks the author, target repository/default branch, exact revision, merge and available GitHub checks/statuses before crediting the PR once. Contributors cannot verify their own submissions.
+
+For new submissions on the hosted service, Fairhand automatically verifies an assigned task when the service administrator owns the repository, published the task and personally merges the assigned contributor’s recorded revision after submission. At least one check or commit status must pass. The server checks one eligible submission every five minutes in rotation. Older submissions, unassigned tasks and merges by another maintainer still require publisher verification. Failed checks block credit in either path.
 
 Need changes? Use `fairhand reject TASK_ID HEAD_SHA` to return the submission to `open`. See the [CLI reference](docs/fairhand-cli.md) for assignment, cancellation, project proposals, notifications and optional GitHub invitations.
 

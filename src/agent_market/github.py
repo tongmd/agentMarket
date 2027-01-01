@@ -260,7 +260,7 @@ def credit_pull(c, job):
     )
 
 
-def inspect_pr(job, number, uid, verify=False):
+def inspect_pr(job, number, uid, verify=False, *, automatic=False):
     repo = job["repo"]
     rid, owner = job["repo_id"], job["owner_id"]
     data = github(f"repos/{repo}/pulls/{number}")
@@ -286,6 +286,15 @@ def inspect_pr(job, number, uid, verify=False):
             data["merged_at"].replace("Z", "+00:00")
         ).timestamp() < int(job["published_at"]):
             raise Conflict("PR was merged before this task was published")
+        if automatic:
+            # A merge is approval only when the assigning publisher performed it
+            # after the contributor had registered this exact revision.
+            if (not data.get("merged_at")
+                    or (data.get("merged_by") or {}).get("id") != job["owner_id"]
+                    or job.get("assignee_id") != uid
+                    or datetime.fromisoformat(data["merged_at"].replace("Z", "+00:00")).timestamp()
+                    <= job["submitted_at"]):
+                raise Conflict("Publisher review required")
         runs = github(f"repos/{repo}/commits/{sha}/check-runs?per_page=100")
         if runs["total_count"] != len(runs["check_runs"]) or any(
             r["status"] != "completed" or r["conclusion"] not in ("success", "neutral", "skipped")
@@ -295,11 +304,15 @@ def inspect_pr(job, number, uid, verify=False):
         status = github(f"repos/{repo}/commits/{sha}/status")
         if status["total_count"] and status["state"] != "success":
             raise Conflict("Commit status has not passed")
+        if automatic and not (status["total_count"] or any(
+            run["conclusion"] == "success" for run in runs["check_runs"]
+        )):
+            raise Conflict("No successful check yet")
         return dict(merge_sha=data["merge_commit_sha"], checks=runs["total_count"] + status["total_count"])
     return dict(sha=sha, pr=number, author=uid)
 
 
-def review(market, user, task, body):
+def review(market, user, task, body, *, automatic=False):
     aid, uid = user
     with market.store.read() as c:
         job = load(c, task)
@@ -326,7 +339,9 @@ def review(market, user, task, body):
         if job["state"] != "submitted" or body.sha != job["sha"]:
             raise Conflict("Specify the reviewed head SHA")
         if action == "verify":
-            evidence = inspect_pr(job, job["pr"], job["author"], True)
+            evidence = inspect_pr(job, job["pr"], job["author"], True, automatic=automatic)
+            if automatic:
+                evidence["verified_by_merge"] = True
     elif job["state"] != "open":
         raise Conflict("Review the submission first")
 
@@ -338,10 +353,10 @@ def review(market, user, task, body):
         if current != job:
             raise Conflict("Task changed during review")
         if action == "submit":
-            current.update(evidence, worker=aid, state="submitted")
+            current.update(evidence, worker=aid, state="submitted", submitted_at=market.clock())
         elif action == "reject":
-            for k in ("worker", "author", "pr", "sha"):
-                current.pop(k)
+            for k in ("worker", "author", "pr", "sha", "submitted_at"):
+                current.pop(k, None)
             current["state"] = "open"
         elif action == "verify":
             market._actor(c, current["worker"])
@@ -354,6 +369,30 @@ def review(market, user, task, body):
         return save(market, c, aid, current, action)
 
     return write(market.store, op)
+
+
+def reconcile_merge(market, cursor=""):
+    """Round-robin one owner-assigned submission per tick, outside the write lock."""
+    with market.store.read() as c:
+        row = c.execute(
+            """SELECT j.id,u.actor,json_extract(j.data,'$.sha')
+               FROM fh_jobs j JOIN fh_users u ON u.actor=json_extract(j.data,'$.publisher')
+               WHERE u.uid=? AND u.uid=json_extract(j.data,'$.owner_id')
+                 AND json_extract(j.data,'$.state')='submitted'
+                 AND json_extract(j.data,'$.submitted_at') IS NOT NULL
+                 AND json_extract(j.data,'$.assignee_id')=json_extract(j.data,'$.author')
+               ORDER BY j.id<=?,j.id LIMIT 1""", (ADMIN, cursor)
+        ).fetchone()
+    if not row:
+        return ""
+    task, actor, sha = row
+    try:
+        review(market, (actor, ADMIN), task, Review(action="verify", sha=sha), automatic=True)
+    except (Conflict, Forbidden, NotFound, HTTPException):
+        # Still open, checks pending, GitHub unavailable or concurrent review.
+        # Leave the submission intact and advance so other requests get a turn.
+        pass
+    return task
 
 
 def remind_assignments(market):

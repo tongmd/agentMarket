@@ -74,6 +74,8 @@ def create_app(db_path: str | None = None, *, market: Market | None = None) -> F
     market = market or Market(db_path or os.environ.get("AGENT_MARKET_DB", "market.db"))
 
     async def reminder_loop(stopped):
+        cursor = ""
+        ticks = 0
         while not stopped.is_set():
             try:
                 await asyncio.wait_for(stopped.wait(), timeout=60)
@@ -84,6 +86,13 @@ def create_app(db_path: str | None = None, *, market: Market | None = None) -> F
                 await run_in_threadpool(remind_assignments, market)
             except Exception:
                 logging.getLogger(__name__).exception("Fairhand daily reminder failed, retrying")
+
+            ticks += 1
+            if ticks % 5 == 0:
+                try:
+                    cursor = await run_in_threadpool(reconcile_merge, market, cursor)
+                except Exception:
+                    logging.getLogger(__name__).exception("Fairhand merge reconciliation failed")
 
     @asynccontextmanager
     async def lifespan(app):
@@ -104,7 +113,7 @@ def create_app(db_path: str | None = None, *, market: Market | None = None) -> F
         lifespan=lifespan,
     )
     app.state.market = market
-    from .github import install, remind_assignments
+    from .github import install, reconcile_merge, remind_assignments
 
     install(app, market)
     app.add_middleware(BodyLimit)
