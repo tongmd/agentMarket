@@ -1,0 +1,149 @@
+{
+  "baseline": "origin/main",
+  "capturedAt": "2027-01-01T15:26:41.122Z",
+  "catalogSource": "https://fairhand.ulemii.com/api/github/repos",
+  "catalog": [
+    {
+      "repo": "tongmd/ulemii",
+      "id": 1431090499,
+      "owner_id": 51976945
+    },
+    {
+      "repo": "tongmd/agentMarket",
+      "id": 1473922012,
+      "owner_id": 51976945
+    },
+    {
+      "repo": "tongmd/eidos",
+      "id": 1486471231,
+      "owner_id": 51976945
+    },
+    {
+      "repo": "tongmd/bigsleep",
+      "id": 1443769379,
+      "owner_id": 51976945
+    },
+    {
+      "repo": "tongmd/multiDrive",
+      "id": 1505491615,
+      "owner_id": 51976945
+    },
+    {
+      "repo": "tongmd/canon",
+      "id": 1485991013,
+      "owner_id": 51976945
+    }
+  ],
+  "viewports": [
+    [
+      "small-mobile",
+      320,
+      640
+    ],
+    [
+      "mobile",
+      375,
+      667
+    ],
+    [
+      "large-mobile",
+      390,
+      844
+    ],
+    [
+      "desktop",
+      1440,
+      1000
+    ]
+  ],
+  "measurements": [
+    {
+      "language": "en",
+      "width": 320,
+      "height": 640,
+      "scrollWidth": 320,
+      "ctaTop": 454.0625,
+      "ctaBottom": 502.0625,
+      "minimumTargetWidth": 67.390625,
+      "minimumTargetHeight": 44
+    },
+    {
+      "language": "zh-CN",
+      "width": 320,
+      "height": 640,
+      "scrollWidth": 320,
+      "ctaTop": 352.28125,
+      "ctaBottom": 400.28125,
+      "minimumTargetWidth": 51.6875,
+      "minimumTargetHeight": 44
+    },
+    {
+      "language": "en",
+      "width": 375,
+      "height": 667,
+      "scrollWidth": 375,
+      "ctaTop": 373.28125,
+      "ctaBottom": 421.28125,
+      "minimumTargetWidth": 67.390625,
+      "minimumTargetHeight": 44
+    },
+    {
+      "language": "zh-CN",
+      "width": 375,
+      "height": 667,
+      "scrollWidth": 375,
+      "ctaTop": 352.28125,
+      "ctaBottom": 400.28125,
+      "minimumTargetWidth": 51.6875,
+      "minimumTargetHeight": 44
+    },
+    {
+      "language": "en",
+      "width": 390,
+      "height": 844,
+      "scrollWidth": 390,
+      "ctaTop": 453.6875,
+      "ctaBottom": 501.6875,
+      "minimumTargetWidth": 72.171875,
+      "minimumTargetHeight": 44
+    },
+    {
+      "language": "zh-CN",
+      "width": 390,
+      "height": 844,
+      "scrollWidth": 390,
+      "ctaTop": 376.125,
+      "ctaBottom": 424.125,
+      "minimumTargetWidth": 55.6875,
+      "minimumTargetHeight": 44
+    },
+    {
+      "language": "en",
+      "width": 1440,
+      "height": 1000,
+      "scrollWidth": 1440,
+      "ctaTop": 429.9375,
+      "ctaBottom": 477.9375,
+      "minimumTargetWidth": 97.484375,
+      "minimumTargetHeight": 44
+    },
+    {
+      "language": "zh-CN",
+      "width": 1440,
+      "height": 1000,
+      "scrollWidth": 1440,
+      "ctaTop": 429.9375,
+      "ctaBottom": 477.9375,
+      "minimumTargetWidth": 79.6875,
+      "minimumTargetHeight": 44
+    }
+  ],
+  "languages": {
+    "default": "en",
+    "optional": [
+      "zh-CN"
+    ],
+    "prompt": "en"
+  },
+  "note": "Both revisions rendered locally using the same freshly fetched public catalog. Anonymous state; task privacy is preserved. Before captures retain the original page. After captures default to English, with optional Chinese variants; the copied prompt remains English in both languages."
+}
