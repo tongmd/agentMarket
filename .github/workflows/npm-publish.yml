@@ -3,9 +3,7 @@ on:
   push:
     branches: [main]
     paths:
-      - 'cli/**'
-      - '.github/workflows/npm-publish.yml'
-      - 'deploy/npm-release.mjs'
+      - 'cli/package.json'
   workflow_dispatch:
 
 permissions:
@@ -44,7 +42,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - name: Prepare a stable release only for new package contents
+      - name: Prepare an explicitly increased stable version
         id: release
         run: node deploy/npm-release.mjs
       - name: Publish the tested archive with npm trusted publishing
@@ -61,7 +59,7 @@ jobs:
           VERSION: ${{ steps.release.outputs.version || steps.release.outputs.existing }}
         run: |
           set -euo pipefail
-          for retry in {1..60}; do
+          for _ in {1..60}; do
             if [[ "$(npm view fairhand@latest version --prefer-online --fetch-retries=1 --fetch-timeout=10000)" == "$VERSION" ]]; then
               npm install --prefix "$RUNNER_TEMP/check" --prefer-online --ignore-scripts --no-audit --no-fund "fairhand@$VERSION" || { sleep 10; continue; }
               test "$("$RUNNER_TEMP/check/node_modules/.bin/fairhand" --version)" = "$VERSION"

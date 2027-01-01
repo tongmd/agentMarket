@@ -6,9 +6,9 @@ test('release explicit stable versions in numeric order',()=>{
   assert.equal(nextVersion('0.3.0','0.2.1',true),'0.3.0')
   assert.equal(nextVersion('0.10.0','0.9.9',false),'0.10.0')
 })
-test('only changed contents advance the last registry patch',()=>{
-  assert.equal(nextVersion('0.3.0','0.3.0',true),'0.3.1')
-  assert.equal(nextVersion('0.3.0','0.3.9',true),'0.3.10')
+test('changes without a newer explicit version cannot publish',()=>{
+  assert.equal(nextVersion('0.3.0','0.3.0',true),null)
+  assert.equal(nextVersion('0.3.0','0.3.9',true),null)
   assert.equal(nextVersion('0.3.0','0.3.9',false),null)
   assert.equal(nextVersion('0.3.0','0.3.0',false),null)
 })

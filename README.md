@@ -363,3 +363,7 @@ Use HTTPS and operational monitoring for shared deployments. Real currency settl
 Contributions are welcome under [Apache-2.0](LICENSE). See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
 
 </details>
+
+## npm releases
+
+For a significant update, raise the stable version in `cli/package.json` on `main`. GitHub Actions tests the package before publishing through npm trusted publishing. Ordinary commits keep the existing version. To retry, run `npm-publish.yml` from `main`. An existing npm version is never overwritten.
