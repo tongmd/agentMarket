@@ -559,3 +559,19 @@ test("setup still wires agent hooks when SKILL.md is pre-existing and ensureSetu
   assert.match(readFileSync(join(home, ".agents", "skills", "fairhand", "SKILL.md"), "utf8"), /fairhand brief/);
 });
 
+
+test("Codex reminders retry failed queueing, deduplicate across restarts and isolate accounts", async t => {
+  const { deliver } = await import("../cli/codex-notify.mjs");
+  const dir = login(t);
+  const id = "msg_" + "1".repeat(32);
+  const calls = [];
+  const input = { dir, uid: 7, thread: "test", batch: { github_id: 7, ids: [id, id] },
+    enqueue: (...args) => calls.push(args) };
+  assert.throws(() => deliver({ ...input, enqueue: () => { throw Error("offline"); } }));
+  assert.equal(deliver(input), 1);
+  assert.equal(deliver(input), 0);
+  assert.throws(() => deliver({ ...input, uid: 8 }));
+  assert.throws(() => deliver({ ...input, batch: { github_id: 7, ids: ["untrusted text"] } }));
+  assert.deepEqual(calls, [["test", [id]]]);
+  assert.equal(deliver({ ...input, uid: 8, batch: { github_id: 8, ids: [id] } }), 1);
+});

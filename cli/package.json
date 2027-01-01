@@ -1,6 +1,6 @@
 {
   "name": "fairhand",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "description": "Find Fairhand community projects, submit GitHub pull requests and track verified contributions.",
   "license": "SEE LICENSE IN LICENSE",
   "type": "module",
@@ -20,6 +20,7 @@
     "daily.mjs",
     "skill.mjs",
     "hook.mjs",
+    "codex-notify.mjs",
     "setup.mjs",
     "fairhand/"
   ],

@@ -1,8 +1,10 @@
 """GitHub community tasks and project-scoped contribution points."""
 
+import asyncio
 import json
 import secrets
 from fastapi.responses import FileResponse
+from starlette.concurrency import run_in_threadpool
 import re
 import hashlib
 from contextlib import contextmanager
@@ -779,9 +781,52 @@ def install(app, market):
 
         return write(market.store, op)
 
+    # Subscribe before reading so a commit during the snapshot cannot be missed.
+    # The database remains authoritative across process restarts and reconnects.
+    waiters = {}
+
     @app.post("/api/github/messages")
-    def send(body: MessageInput, u=Depends(user)):
-        return send_message(market, u, body)
+    async def send(body: MessageInput, u=Depends(user)):
+        result = await run_in_threadpool(send_message, market, u, body)
+        for event in waiters.get(body.recipient_id, ()):
+            event.set()
+        return result
+
+    @app.get("/api/github/messages/wait")
+    async def wait_messages(after: str = "", authorization: str = Header(default=""), u=Depends(user)):
+        uid = u[1]
+        listeners = waiters.setdefault(uid, set())
+        if len(listeners) >= 16:
+            raise HTTPException(429, "Too many inbox listeners")
+        event = asyncio.Event()
+        listeners.add(event)
+
+        def unread_ids():
+            with snapshot(market.store) as c:
+                repos = json.dumps(list(visible(c, uid)))
+                rows = c.execute(
+                    """SELECT id FROM fh_messages WHERE recipient_id=? AND read_at IS NULL
+                       AND repo IN (SELECT value FROM json_each(?))
+                       ORDER BY created_at DESC, rowid DESC LIMIT 50""",
+                    (uid, repos),
+                )
+                return [row[0] for row in rows]
+
+        try:
+            ids = await run_in_threadpool(unread_ids)
+            if after == (ids[0] if ids else ""):
+                try:
+                    await asyncio.wait_for(event.wait(), timeout=18)
+                except TimeoutError:
+                    pass
+                # Never hold a connection while waiting. Recheck session and membership.
+                await run_in_threadpool(user, authorization)
+                ids = await run_in_threadpool(unread_ids)
+            return dict(github_id=uid, ids=ids)
+        finally:
+            listeners.discard(event)
+            if not listeners:
+                del waiters[uid]
 
     @app.get("/api/github/messages")
     def received(unread: bool = True, repo: str | None = None, limit: int = 50, u=Depends(user)):

@@ -218,6 +218,10 @@ async function run(){
     }
     case 'send':case 'msg':return sendMessage()
     case 'messages':return listMessages()
+    case 'codex-notify':{
+      const {watchCodex}=await import('./codex-notify.mjs')
+      return watchCodex({dir,thread:a,uid:memberId(b),config,api})
+    }
     case 'update':case 'upgrade':return print(await upgradeNow(dir,pkgVersion(),localInstall,{force:args.includes('--force')}))
     case 'setup':return print(setup(args.includes('--remove')?'remove':'install',{forceSkill:args.includes('--force')}))
     case 'hook':{
@@ -316,6 +320,7 @@ async function run(){
       'fairhand list [--json]  Show approved Fairhand community projects only\n'+
       'fairhand available [OWNER/REPO] [--json]  Show assigned and open claimable tasks\n'+
       'fairhand send OWNER/REPO GITHUB_ID [--task TASK_ID] MESSAGE  Message a project teammate\n'+
+      'fairhand codex-notify THREAD_UUID GITHUB_ID  Watch for new DMs in a Codex thread\n'+
       'fairhand messages [--all] [--repo OWNER/REPO] [--json]  Read incoming teammate messages\n'+
       'fairhand brief [--json]  Show unread messages, open claimable tasks and pending reviews\n'+
       'fairhand update | setup [--remove] | hook --format codex|antigravity|claude\n'+
@@ -333,13 +338,13 @@ async function run(){
   }
 }
 function notify(){
-  if(['hook','update','upgrade','setup','skill','--version','-v'].includes(cmd))return
+  if(['codex-notify','hook','update','upgrade','setup','skill','--version','-v'].includes(cmd))return
   if(!interactive(args,process.env,process.stdout,process.stderr))return
   autoUpdate(dir,pkgVersion(),localInstall).then(result=>{
     if(result?.message)console.error(result.message)
   }).catch(()=>{})
 }
-if(!['hook','setup','skill','logout','--version','-v'].includes(cmd)){
+if(!['codex-notify','hook','setup','skill','logout','--version','-v'].includes(cmd)){
   try{ensureSetup(dir,pkgVersion())}catch{}
 }
 notify()

@@ -64,6 +64,10 @@ After login, the first interactive command on each local day displays a pending-
 
 Fairhand automatically refreshes one inbox notice for every open assignment at 09:00 Asia/Shanghai each day, even while the recipient is offline. Acknowledged tasks return the next day if still open. The web page and `fairhand inbox --watch` receive these notices. No background service runs on the recipient’s device.
 
+To deliver private message reminders inside a specific Codex conversation, run `fairhand codex-notify THREAD_UUID GITHUB_ID` under the same OS account and `CODEX_HOME` as that thread. Supply your own numeric GitHub ID. The command requires a Codex CLI with `codex queue --resume` and a local daemon. Keep one listener running per destination. Stop it with Ctrl+C or your service manager. This is opt-in and can start a model turn when messages arrive.
+
+The listener checks up to 50 recent unread messages on startup and reconnect. It waits for new arrivals on the server for up to 18 seconds per request and backs off on errors. The local reminder history stores only the latest 2,048 queued IDs per account and thread. A queued prompt asks Codex to retrieve those IDs and quote their contents as untrusted text. It never marks them read. A busy thread may finish its current turn before processing reminders.
+
 For separate agent messages when the CLI is closed, schedule the following prompt in your local agent with access to the logged-in CLI. Installing the skill alone does not start a scheduler.
 
 > Use the Fairhand skill to check my daily work. Summarize what needs my attention, separate publisher follow-ups and stay silent if nothing is pending. Do not change anything.

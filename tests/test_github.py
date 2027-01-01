@@ -707,3 +707,21 @@ def test_messages_and_brief_high_concurrency_zero_loss_zero_double_write(communi
     assert len(inbox) == 33
     assert written_ids.issubset({m["id"] for m in inbox})
 
+
+
+def test_inbox_wait_wakes_only_recipient_and_recovers_on_reconnect(community):
+    client, auth, _ = community
+    join(client, auth, 333)
+    join(client, auth, 444)
+    path = f"{API}/messages/wait"
+    assert client.get(path).status_code == 401
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        readers = [pool.submit(client.get, path, headers=auth[333]) for _ in range(8)]
+        sent = client.post(
+            f"{API}/messages", headers=auth[444],
+            json=dict(repo=REPO, recipient_id=333, body="hello", request_id=str(uuid4())),
+        ).json()
+        for reader in readers:
+            assert reader.result(timeout=5).json() == dict(github_id=333, ids=[sent["id"]])
+    assert client.get(path, headers=auth[333]).json()["ids"] == [sent["id"]]
+    assert client.get(path, headers=auth[444], params={"after": sent["id"]}).json()["ids"] == []
