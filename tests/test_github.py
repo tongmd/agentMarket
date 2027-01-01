@@ -467,3 +467,17 @@ def test_contributor_accounts(community, monkeypatch):
     assert client.get(path + "/unknown", headers=scoped).status_code == 404
     assert client.post(API + "/logout", headers=auth[333]).is_success
     assert client.get(path + "/v1/memory", headers=scoped).status_code == 403
+
+
+def test_canon_denial_does_not_rollback_concurrent_admissions(community):
+    client, auth, _ = community
+    join(client, auth, 333)
+    barrier = Barrier(8)
+
+    def issue(i):
+        uid = 333 if i % 2 else 444
+        barrier.wait(timeout=10)
+        return client.post(API + "/suite/canon", headers=auth[uid]).status_code
+
+    with ThreadPoolExecutor(8) as pool:
+        assert list(pool.map(issue, range(8))) == [403, 200] * 4

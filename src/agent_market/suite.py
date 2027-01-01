@@ -7,6 +7,8 @@ import secrets
 import httpx
 from fastapi import Depends, Header, HTTPException, Request, Response
 
+from .db import Forbidden
+
 BASE = "/api/github/suite"
 CANON = "http://127.0.0.1:19527/"
 READ = {
@@ -65,7 +67,7 @@ def install(app, market, user, projects, write):
 
         def grant(c):
             if u[1] not in active(c, projects(c)):
-                raise HTTPException(403, "Approved membership required")
+                raise Forbidden("Approved membership required")
             c.execute(
                 "DELETE FROM fh_canon WHERE session NOT IN (SELECT hash FROM fh_sessions WHERE expires>?)",
                 (market.clock(),),
