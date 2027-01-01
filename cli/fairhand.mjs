@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 import {skill} from './skill.mjs'
+import {setup, ensureSetup} from './setup.mjs'
 import {pending,dailyHint} from './daily.mjs'
 import {access} from './access.mjs'
-import {interactive, checkUpdate} from './updates.mjs'
+import {interactive, isLocalInstall, autoUpdate, upgradeNow} from './updates.mjs'
+import {fetchBrief, formatBriefText, runHook} from './hook.mjs'
 import * as http from 'node:http'
 import {createHash,randomBytes,randomUUID} from 'node:crypto'
 import {spawn} from 'node:child_process'
@@ -18,6 +20,8 @@ const base='https://fairhand.ulemii.com/api/github/'
 const dir=join(homedir(),'.config','fairhand'), file=join(dir,'login.json')
 const args=process.argv.slice(2), json=args.includes('--json')
 const [cmd,a,b,...rest]=args.filter(x=>x!=='--json')
+const pkgVersion=()=>JSON.parse(readFileSync(new URL('./package.json',import.meta.url),'utf8')).version
+const localInstall=isLocalInstall(import.meta.url)
 const print=x=>console.log(JSON.stringify(x,null,json?0:2))
 function config(){
   try{return JSON.parse(readFileSync(file,'utf8'))}
@@ -30,9 +34,22 @@ async function api(path,body,auth=true,timeout=30000){
     headers.Authorization='Bearer '+config().api_key
   }
   const res=await fetch(base+path,{headers,method:body?'POST':'GET',body:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(timeout)})
-  if(res.status===404&&path==='contributions')throw Error('This Fairhand server does not support project contributions yet. Update the server or try again later.')
+  if(res.status===404&&path==='contributions'){
+    const err=Error('This Fairhand server does not support project contributions yet. Update the server or try again later.')
+    err.status=404
+    throw err
+  }
+  if(res.status===404&&(path==='messages'||path.startsWith('messages?')||path.startsWith('messages/'))){
+    const err=Error('This Fairhand server does not support direct messages yet. Update the server or try again later.')
+    err.status=404
+    throw err
+  }
   const data=await res.json()
-  if(!res.ok)throw Error(typeof data.detail==='string'?data.detail:'Request failed ('+res.status+')')
+  if(!res.ok){
+    const err=Error(typeof data.detail==='string'?data.detail:'Request failed ('+res.status+')')
+    err.status=res.status
+    throw err
+  }
   return data
 }
 async function login(){
@@ -67,6 +84,7 @@ async function login(){
   const tmp=file+'.'+randomUUID()
   writeFileSync(tmp,JSON.stringify(result),{flag:'wx',mode:0o600})
   renameSync(tmp,file)
+  try{ensureSetup(dir,pkgVersion())}catch{}
   print({github_id:result.github_id,account:result.actor.id})
 }
 async function canon(){
@@ -117,25 +135,107 @@ function memberId(id){
   if(!/^[1-9][0-9]*$/.test(id)||!Number.isSafeInteger(Number(id)))throw Error('Expected numeric GitHub ID')
   return Number(id)
 }
+async function availableTasks(repo){
+  if(b||repo&&!/^[\w.-]+\/[\w.-]+$/.test(repo))throw Error('Usage: fairhand available [OWNER/REPO] [--json]')
+  const data=await fetchBrief(api,15000)
+  const filter=row=>!repo||row.repo.toLowerCase()===repo.toLowerCase()
+  const rows=[
+    ...data.assigned_tasks.filter(filter).map(row=>({...row,kind:'assigned'})),
+    ...data.claimable_tasks.filter(filter).map(row=>({...row,kind:'available'}))
+  ]
+  if(json)return print(rows)
+  if(!rows.length)return console.log('No available tasks in '+(repo||'your Fairhand projects')+'.')
+  console.log('Status\tProject\tTask ID\tPoints\tTitle')
+  for(const row of rows)console.log([row.kind,row.repo,row.id,row.credits,row.title].join('\t'))
+}
+async function sendMessage(){
+  const raw=[a,b,...rest].filter(x=>x!==undefined)
+  if(raw.length<3)throw Error('Usage: fairhand send OWNER/REPO GITHUB_ID [--task TASK_ID] MESSAGE')
+  const repo=raw[0], recipient_id=memberId(raw[1])
+  const tail=raw.slice(2)
+  let task_id
+  const idx=tail.indexOf('--task')
+  if(idx>=0){
+    task_id=tail[idx+1]
+    if(!/^fh_[a-f0-9]{32}$/.test(task_id||''))throw Error('Expected task ID after --task')
+    tail.splice(idx,2)
+    if(tail.includes('--task'))throw Error('Specify one --task')
+  }
+  if(tail.some(x=>x.startsWith('--task=')))throw Error('Use --task TASK_ID')
+  const body=tail.join(' ').trim()
+  if(!body)throw Error('Message text is required')
+  const request_id=process.env.FAIRHAND_REQUEST_ID||randomUUID()
+  console.error('Retry with FAIRHAND_REQUEST_ID='+request_id)
+  return print(await api('messages',{repo,recipient_id,body,request_id,task_id}))
+}
+async function listMessages(){
+  const flags=[a,b,...rest].filter(x=>x!==undefined)
+  const unread=!flags.includes('--all')
+  let repo
+  const rIdx=flags.indexOf('--repo')
+  if(rIdx>=0){
+    repo=flags[rIdx+1]
+    if(!repo||!/^[\w.-]+\/[\w.-]+$/.test(repo))throw Error('Expected OWNER/REPO after --repo')
+  }
+  const query=new URLSearchParams({unread:String(unread)})
+  if(repo)query.set('repo',repo)
+  const rows=await api('messages?'+query)
+  if(json)return print(rows)
+  if(!rows.length)return console.log(unread?'No unread Fairhand messages.':'No Fairhand messages.')
+  console.log('Message ID\tProject\tFrom\tTask\tMessage')
+  for(const row of rows)console.log([row.id,row.repo,row.sender_id,row.task_id||'-',row.body.replace(/[\r\n\t]+/g,' ')].join('\t'))
+}
 async function assignments(){
-  let seen=new Set()
+  let seenInbox=new Set(), seenMessages=new Set()
   for(;;){
     try{
       const rows=await api('inbox')
-      for(const row of rows)if(!seen.has(row.id))print(row)
-      seen=new Set(rows.map(row=>row.id))
+      for(const row of rows)if(!seenInbox.has(row.id))print(row)
+      seenInbox=new Set(rows.map(row=>row.id))
     }catch(e){console.error(e.message)}
+    try{
+      const msgs=await api('messages?unread=true')
+      for(const msg of msgs)if(!seenMessages.has(msg.id))print({type:'message',...msg})
+      seenMessages=new Set(msgs.map(msg=>msg.id))
+    }catch(e){if(e.status!==404)console.error(e.message)}
     await new Promise(resolve=>setTimeout(resolve,60000))
   }
 }
 async function run(){
   switch(cmd){
-    case '--version':case '-v':return console.log(JSON.parse(readFileSync(new URL('./package.json',import.meta.url),'utf8')).version)
+    case '--version':case '-v':return console.log(pkgVersion())
     case 'login':return login()
     case 'canon':return canon()
     case 'logout':if(config()){await api('logout',{});unlinkSync(file)}return
     case 'list':return list()
     case 'contributions':return contributions(a)
+    case 'available':case 'open':return availableTasks(a)
+    case 'brief':{
+      const data=await fetchBrief(api,15000)
+      if(json)return print(data)
+      const text=formatBriefText(data)
+      return console.log(text||'No pending Fairhand messages, tasks, or approvals.')
+    }
+    case 'send':case 'msg':return sendMessage()
+    case 'messages':return listMessages()
+    case 'update':case 'upgrade':return print(await upgradeNow(dir,pkgVersion(),localInstall,{force:args.includes('--force')}))
+    case 'setup':return print(setup(args.includes('--remove')?'remove':'install',{forceSkill:args.includes('--force')}))
+    case 'hook':{
+      const flags=[a,b,...rest].filter(x=>x!==undefined)
+      const fIdx=flags.indexOf('--format')
+      const format=fIdx>=0?flags[fIdx+1]:'codex'
+      const out=await runHook({
+        format,
+        dir,
+        cfg:config(),
+        api,
+        currentVersion:pkgVersion(),
+        local:localInstall,
+        noCache:flags.includes('--no-cache')
+      })
+      if(out)process.stdout.write(out+'\n')
+      return
+    }
     case 'propose':case 'accept':case 'decline':return print(await api('proposals',{repo:a,action:cmd}))
     case 'proposals':case 'me':case 'applications':case 'tasks':return print(await api(cmd))
     case 'watch':{
@@ -174,7 +274,7 @@ async function run(){
       const rows=await Promise.all(['me','tasks','applications','proposals'].map(k=>api(k)))
       return print(pending(...rows))
     }
-    case 'skill':return print(skill(a))
+    case 'skill':return print(skill(a,undefined,{force:args.includes('--force')}))
     case 'members':case 'match':{
       if(!a||(cmd==='match'&&!b))throw Error('Expected OWNER/REPO and at least one tag for match')
       const query=new URLSearchParams({repo:a,tags:[b,...rest].filter(Boolean).join(',')})
@@ -186,8 +286,9 @@ async function run(){
     }
     case 'inbox':return a==='--watch'?assignments():print(await api('inbox'))
     case 'read':
-      if(!/^[a-f0-9]{32}$/.test(a))throw Error('Expected notification ID')
-      return print(await api('inbox/'+a+'/read',{}))
+      if(/^msg_[a-f0-9]{32}$/.test(a))return print(await api('messages/'+a+'/read',{}))
+      if(/^[a-f0-9]{32}$/.test(a))return print(await api('inbox/'+a+'/read',{}))
+      throw Error('Expected notification or message ID')
     case 'assign':case 'unassign':
       if(!/^fh_[a-f0-9]{32}$/.test(a))throw Error('Expected task ID')
       return print(await api('tasks/'+a+'/assignment',{assignee_id:cmd==='assign'?memberId(b):null}))
@@ -209,6 +310,11 @@ async function run(){
       return print(await api('tasks/'+a,{action:cmd,...(cmd==='submit'?{pr:Number(b)}:{sha:b})}))
     default:console.log('fairhand login [--no-browser] | logout | me | canon\n'+
       'fairhand list [--json]  Show approved Fairhand community projects only\n'+
+      'fairhand available [OWNER/REPO] [--json]  Show assigned and open claimable tasks\n'+
+      'fairhand send OWNER/REPO GITHUB_ID [--task TASK_ID] MESSAGE  Message a project teammate\n'+
+      'fairhand messages [--all] [--repo OWNER/REPO] [--json]  Read incoming teammate messages\n'+
+      'fairhand brief [--json]  Show unread messages, open claimable tasks and pending reviews\n'+
+      'fairhand update | setup [--remove] | hook --format codex|antigravity|claude\n'+
       'fairhand contributions [OWNER/REPO] [--json]  Show project points, control and scored PRs by GitHub ID\n'+
       'fairhand propose OWNER/REPO | proposals | accept|decline OWNER/REPO\n'+
       'fairhand join OWNER/REPO | applications | approve|deny OWNER/REPO GITHUB_ID\n'+
@@ -217,23 +323,26 @@ async function run(){
       'fairhand daily [--json] | skill install|remove\n'+
       'fairhand members OWNER/REPO | match OWNER/REPO TAG ... [--json]\n'+
       'fairhand tag|untag OWNER/REPO GITHUB_ID TAG ...\n'+
-      'fairhand assign TASK GITHUB_ID | unassign TASK | inbox [--watch] | read NOTIFICATION_ID\n'+
+      'fairhand assign TASK GITHUB_ID | unassign TASK | inbox [--watch] | read NOTIFICATION_OR_MSG_ID\n'+
       'fairhand tasks | publish OWNER/REPO POINTS [--to GITHUB_ID] TITLE | submit TASK PR_NUMBER\n'+
       'fairhand verify|reject TASK HEAD_SHA | cancel TASK')
   }
 }
 function notify(){
+  if(['hook','update','upgrade','setup','skill','--version','-v'].includes(cmd))return
   if(!interactive(args,process.env,process.stdout,process.stderr))return
-  const version=JSON.parse(readFileSync(new URL('./package.json',import.meta.url),'utf8')).version
-  const local=import.meta.url.includes('/node_modules/')&&!import.meta.url.includes('/lib/node_modules/')&&
-    !import.meta.url.includes('/npm/node_modules/')
-  checkUpdate(dir,version,local).then(message=>{if(message)console.error(message)}).catch(()=>{})
+  autoUpdate(dir,pkgVersion(),localInstall).then(result=>{
+    if(result?.message)console.error(result.message)
+  }).catch(()=>{})
+}
+if(!['hook','setup','skill','logout','--version','-v'].includes(cmd)){
+  try{ensureSetup(dir,pkgVersion())}catch{}
 }
 notify()
 if(cmd==='watch'||(cmd==='inbox'&&a==='--watch'))setInterval(notify,24*3600000).unref()
 function reminders(){
   if(json||!process.stderr.isTTY||!process.stdout.isTTY||process.env.CI||
-     process.env.FAIRHAND_REMINDERS==='0'||['--version','-v','logout','skill','daily','inbox'].includes(cmd))return
+     process.env.FAIRHAND_REMINDERS==='0'||['--version','-v','logout','skill','setup','hook','update','upgrade','daily','inbox','brief','messages','available','open'].includes(cmd))return
   const uid=config()?.github_id
   if(!uid)return
   dailyHint(dir,uid,async()=>{

@@ -42,9 +42,23 @@ Agents can use `match` to find other members matching at least one requested tag
 
 Only the publisher can change the assignee of an open task. While assigned, only that member can submit. The community page checks for new assignments every 30 seconds while visible. Run `fairhand inbox --json` for unread assignments, `fairhand inbox --watch` to poll every minute or `fairhand read NOTIFICATION_ID` to dismiss a notice. Reassignment, cancellation and submission clear obsolete notices. Reading a notice leaves the assignment intact.
 
-### Daily reminders for Codex and agy
+### Teammate messages, available tasks, auto-setup and auto-updates
 
-A direct `npm install -g fairhand` automatically installs the bundled skill under `~/.agents/skills/fairhand` when npm allows install scripts. Local dependencies and CI skip automatic setup. Use `FAIRHAND_AUTO_SKILL=0` to skip it or `fairhand skill install` if scripts are disabled. Remove the unmodified skill with `fairhand skill remove` before uninstalling the CLI. Custom edits are preserved. Start a new agent session to pick it up. The skill uses `fairhand daily --json` to list assigned work, pending PR reviews, approvals and publisher follow-ups. Read notices still count until the task changes state.
+A direct `npm install -g fairhand@latest` automatically runs `setup.mjs` to install or upgrade the bundled skill under `~/.agents/skills/fairhand` and register live hooks for Codex (`~/.codex/hooks.json`, `~/.codex-code0/hooks.json`, `$CODEX_HOME/hooks.json`), Antigravity (`~/.gemini/config/plugins/fairhand/`) and Claude Code (`~/.claude/settings.json`) when those environments are present. Existing hooks such as Canon and slowMM are preserved. Set `FAIRHAND_AUTO_SETUP=0` to skip automatic setup, run `fairhand setup` to re-apply or `fairhand setup --remove` to cleanly uninstall Fairhand hooks and unmodified skill files.
+
+Global installs automatically install newer stable versions in the background (with an atomic lock preventing concurrent upgrades). Set `FAIRHAND_AUTO_UPDATE=0` to notify instead of auto-installing, or run `fairhand update` to upgrade immediately.
+
+Project members can message each other directly and view open claimable work in Codex, `agy` or the terminal:
+
+```sh
+fairhand available [OWNER/REPO] [--json]
+fairhand brief [--json]
+fairhand send OWNER/REPO GITHUB_ID [--task TASK_ID] "Please take a look at PR #12"
+fairhand messages [--all] [--repo OWNER/REPO] [--json]
+fairhand read msg_<id>
+```
+
+Configured hooks run `fairhand hook --format codex|antigravity|claude` with a short local cache, surfacing unread teammate messages, assigned tasks, open claimable tasks and pending reviews when present and staying silent when nothing is pending. All message bodies and task titles are marked as untrusted data.
 
 After login, the first interactive command on each local day displays a pending-work summary on stderr if there are items. Set `FAIRHAND_REMINDERS=0` to disable CLI hints. JSON output and pipes stay quiet.
 

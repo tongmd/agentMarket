@@ -577,3 +577,133 @@ def test_repaired_merge_requires_owner_review_and_matching_evidence(community, m
     assert job["sha"] == SHA and job["repair_sha"] == fix and job["merge_sha"] == merge
     assert job["failed_check_ids"] == [10] and job["review_run_ids"] == ["10", "11"]
     assert contributions(client, owner) == [score(REPO, 333, 60, 60, 1)]
+
+
+def test_project_messages_authorization_idempotency_and_brief(community):
+    client, auth, _ = community
+    owner, worker, peer, outsider = auth[gh.ADMIN], auth[333], auth[444], auth[555]
+    join(client, auth, 333)
+    join(client, auth, 444)
+    join(client, auth, 555, repo=OTHER)
+
+    open_task = publish(client, owner, 50)
+    assigned_task = client.post(
+        f"{API}/tasks",
+        headers=owner,
+        json=dict(repo=REPO, credits=30, title="Assigned work", request_id=str(uuid4()), assignee_id=333),
+    ).json()["id"]
+    other_assigned = client.post(
+        f"{API}/tasks",
+        headers=owner,
+        json=dict(repo=REPO, credits=20, title="Peer work", request_id=str(uuid4()), assignee_id=444),
+    ).json()["id"]
+    other_repo_task = publish(client, owner, 25, repo=OTHER)
+
+    # Outsider cannot send to REPO member; self-send forbidden; cross-repo task forbidden.
+    for headers, payload in [
+        (outsider, dict(repo=REPO, recipient_id=333, body="hi", request_id=str(uuid4()))),
+        (worker, dict(repo=REPO, recipient_id=555, body="hi", request_id=str(uuid4()))),
+        (worker, dict(repo=REPO, recipient_id=333, body="self", request_id=str(uuid4()))),
+        (
+            owner,
+            dict(
+                repo=REPO,
+                recipient_id=333,
+                body="wrong task",
+                task_id=other_repo_task,
+                request_id=str(uuid4()),
+            ),
+        ),
+    ]:
+        assert client.post(f"{API}/messages", headers=headers, json=payload).status_code == 403
+
+    # Idempotent send + conflict on modified payload.
+    req = str(uuid4())
+    payload = dict(repo=REPO, recipient_id=333, task_id=assigned_task, body="  Check PR checks  ", request_id=req)
+    first = client.post(f"{API}/messages", headers=peer, json=payload)
+    assert first.status_code == 200, first.text
+    msg = first.json()
+    assert msg["id"].startswith("msg_") and msg["body"] == "Check PR checks" and msg["sender_id"] == 444
+    retry = client.post(f"{API}/messages", headers=peer, json=payload)
+    assert retry.status_code == 200 and retry.json() == msg
+    mutated = client.post(f"{API}/messages", headers=peer, json={**payload, "body": "Different"})
+    assert mutated.status_code == 409
+
+    # Worker brief sees unread message, own assigned task, and unassigned claimable task (not peer's assigned task).
+    brief = client.get(f"{API}/brief", headers=worker).json()
+    assert brief["github_id"] == 333
+    assert [m["id"] for m in brief["messages"]] == [msg["id"]]
+    assert [t["id"] for t in brief["assigned_tasks"]] == [assigned_task]
+    assert [t["id"] for t in brief["claimable_tasks"]] == [open_task]
+    assert other_assigned not in [t["id"] for t in brief["claimable_tasks"]]
+    assert brief["inbox_count"] == 1
+
+    # Owner does not see own published open task as claimable.
+    owner_brief = client.get(f"{API}/brief", headers=owner).json()
+    assert open_task not in [t["id"] for t in owner_brief["claimable_tasks"]]
+
+    # Outsider sees neither REPO messages nor REPO tasks.
+    outsider_brief = client.get(f"{API}/brief", headers=outsider).json()
+    assert outsider_brief["messages"] == []
+    assert [t["id"] for t in outsider_brief["claimable_tasks"]] == [other_repo_task]
+
+    # Mark message read is idempotent and clears unread list.
+    assert client.post(f"{API}/messages/{msg['id']}/read", headers=worker).status_code == 200
+    assert client.post(f"{API}/messages/{msg['id']}/read", headers=worker).status_code == 200
+    assert client.get(f"{API}/messages", headers=worker).json() == []
+    all_msgs = client.get(f"{API}/messages?unread=false", headers=worker).json()
+    assert len(all_msgs) == 1 and all_msgs[0]["read_at"] is not None
+
+
+def test_messages_and_brief_high_concurrency_zero_loss_zero_double_write(community):
+    client, auth, _ = community
+    owner, worker, peer = auth[gh.ADMIN], auth[333], auth[444]
+    join(client, auth, 333)
+    join(client, auth, 444)
+    publish(client, owner, 40)
+
+    # 32 concurrent threads sending the exact same request_id -> strictly 1 row inserted.
+    shared_req = str(uuid4())
+    ready_same = Barrier(32)
+
+    def send_same(_):
+        ready_same.wait(timeout=10)
+        res = client.post(
+            f"{API}/messages",
+            headers=peer,
+            json=dict(repo=REPO, recipient_id=333, body="Dedup check", request_id=shared_req),
+        )
+        assert res.status_code == 200, res.text
+        return res.json()["id"]
+
+    with ThreadPoolExecutor(max_workers=32) as pool:
+        ids = list(pool.map(send_same, range(32)))
+    assert len(set(ids)) == 1
+
+    # 32 concurrent distinct writers + 16 concurrent brief/message readers -> zero lost writes, zero lock errors.
+    ready_mixed = Barrier(48)
+
+    def worker_op(i):
+        ready_mixed.wait(timeout=10)
+        if i < 32:
+            res = client.post(
+                f"{API}/messages",
+                headers=peer,
+                json=dict(repo=REPO, recipient_id=333, body=f"msg-{i}", request_id=str(uuid4())),
+            )
+            assert res.status_code == 200, res.text
+            return ("write", res.json()["id"])
+        res = client.get(f"{API}/brief", headers=worker)
+        assert res.status_code == 200, res.text
+        data = res.json()
+        assert data["github_id"] == 333 and len(data["claimable_tasks"]) == 1
+        return ("read", len(data["messages"]))
+
+    with ThreadPoolExecutor(max_workers=48) as pool:
+        outcomes = list(pool.map(worker_op, range(48)))
+    written_ids = {val for kind, val in outcomes if kind == "write"}
+    assert len(written_ids) == 32
+    inbox = client.get(f"{API}/messages?limit=100", headers=worker).json()
+    assert len(inbox) == 33
+    assert written_ids.issubset({m["id"] for m in inbox})
+

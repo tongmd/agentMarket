@@ -9,6 +9,7 @@ export function pending(me, tasks, applications, proposals) {
     if(task.state==='open'){
       if(task.assignee_id===me.github_id)action='submit'
       else if(mine)action=task.assignee_id?'follow_up':'unassigned'
+      else if(task.assignee_id==null)action='available'
     }else if(task.state==='submitted'&&mine)action='review'
     if(!action)continue
     const {repo,id,title,credits,assignee_id,pr}=task

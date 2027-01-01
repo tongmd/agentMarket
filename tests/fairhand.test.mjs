@@ -295,3 +295,250 @@ test("daily reminders are once per day per user, only after successful queries",
   assert.match(await hint(1,tomorrow),/review 1/);
   assert.equal(await dailyHint(dir,3,async()=>[],today),undefined);
 });
+
+test("daily surfaces open unassigned tasks published by others as available", async () => {
+  const { pending } = await import("../cli/daily.mjs");
+  const me = { github_id: 3, account: "worker", admin: false };
+  const tasks = [
+    { state: "open", publisher: "owner", id: "fh_" + "1".repeat(32), repo: "a/b", title: "Open task", credits: 50 },
+    { state: "open", publisher: "owner", assignee_id: 5, id: "fh_" + "2".repeat(32), repo: "a/b", title: "Taken", credits: 50 },
+    { state: "open", publisher: "worker", id: "fh_" + "3".repeat(32), repo: "a/b", title: "Mine", credits: 50 },
+  ];
+  assert.deepEqual(
+    pending(me, tasks, [], []).map(x => [x.action, x.id]),
+    [["available", "fh_" + "1".repeat(32)], ["unassigned", "fh_" + "3".repeat(32)]],
+  );
+});
+
+test("send, messages, read msg_..., available and brief commands hit scoped endpoints", t => {
+  const home = login(t);
+  const task = "fh_" + "b".repeat(32);
+  const msg = "msg_" + "c".repeat(32);
+
+  const sent = run(["send", "owner/alpha", "123", "--task", task, "Please", "check"], { id: msg, ok: true }, home);
+  assert.equal(sent.status, 0, sent.stderr);
+  assert.match(sent.stderr, /POST https:\/\/fairhand\.ulemii\.com\/api\/github\/messages true/);
+  assert.equal(JSON.parse(sent.stdout).id, msg);
+
+  const listed = run(["messages", "--repo", "owner/alpha", "--json"], [{ id: msg, repo: "owner/alpha", sender_id: 9, body: "hi" }], home);
+  assert.equal(listed.status, 0, listed.stderr);
+  assert.match(listed.stderr, /GET https:\/\/fairhand\.ulemii\.com\/api\/github\/messages\?unread=true&repo=owner%2Falpha true/);
+
+  const ack = run(["read", msg], { id: msg, ok: true, read: true }, home);
+  assert.equal(ack.status, 0, ack.stderr);
+  assert.match(ack.stderr, new RegExp(`POST https://fairhand\\.ulemii\\.com/api/github/messages/${msg}/read true`));
+
+  const briefPayload = {
+    github_id: 5,
+    account: "actor_5",
+    admin: false,
+    messages: [{ id: msg, repo: "owner/alpha", sender_id: 9, body: "Check PR" }],
+    assigned_tasks: [{ id: task, repo: "owner/alpha", credits: 30, title: "Fix lint" }],
+    claimable_tasks: [{ id: "fh_" + "d".repeat(32), repo: "owner/alpha", credits: 60, title: "Add hook" }],
+    pending_reviews: [],
+    pending_applications: [],
+    pending_proposals: [],
+    inbox_count: 1,
+  };
+  const avail = run(["available", "--json"], briefPayload, home);
+  assert.equal(avail.status, 0, avail.stderr);
+  assert.deepEqual(JSON.parse(avail.stdout).map(x => [x.kind, x.id]), [
+    ["assigned", task],
+    ["available", "fh_" + "d".repeat(32)],
+  ]);
+
+  const briefOut = run(["brief"], briefPayload, home);
+  assert.equal(briefOut.status, 0, briefOut.stderr);
+  assert.match(briefOut.stdout, /Unread teammate messages:/);
+  assert.match(briefOut.stdout, /Available tasks you can take:/);
+  assert.match(briefOut.stdout, /untrusted text/);
+});
+
+test("autoUpdate installs newer stable versions in background with atomic lock and skips local/opt-out", async t => {
+  const { autoUpdate, upgradeNow } = await import("../cli/updates.mjs");
+  const home = login(t);
+  const spawned = [];
+  const registry = async () => Response.json({ name: "fairhand", version: "0.9.0" });
+
+  // Local install only notifies, never spawns global npm install.
+  const localRes = await autoUpdate(home, "0.5.0", true, {
+    env: {},
+    request: registry,
+    now: 1000,
+    spawnInstall: v => spawned.push(v),
+  });
+  assert.equal(localRes.action, "notify");
+  assert.equal(spawned.length, 0);
+
+  // Global install with FAIRHAND_AUTO_UPDATE=0 only notifies.
+  const optOut = await autoUpdate(home, "0.5.0", false, {
+    env: { FAIRHAND_AUTO_UPDATE: "0" },
+    request: registry,
+    now: 90_000_000,
+    spawnInstall: v => spawned.push(v),
+  });
+  assert.equal(optOut.action, "notify");
+  assert.equal(spawned.length, 0);
+
+  // Global install spawns exact version once and blocks concurrent duplicate installs via lock.
+  const first = await autoUpdate(home, "0.5.0", false, {
+    env: {},
+    request: registry,
+    now: 180_000_000,
+    spawnInstall: v => spawned.push(v),
+  });
+  assert.equal(first.action, "installing");
+  assert.deepEqual(spawned, ["0.9.0"]);
+
+  const locked = await autoUpdate(home, "0.5.0", false, {
+    env: {},
+    request: registry,
+    now: 270_000_000,
+    spawnInstall: v => spawned.push(v),
+  });
+  assert.equal(locked.action, "locked");
+  assert.deepEqual(spawned, ["0.9.0"]);
+
+  // Manual upgradeNow runs synchronously and marks updated.
+  const synced = [];
+  const up = await upgradeNow(home, "0.5.0", false, {
+    env: {},
+    request: registry,
+    now: 280_000_000,
+    runInstall: v => synced.push(v),
+  });
+  assert.deepEqual(up, { current: "0.5.0", latest: "0.9.0", updated: true });
+  assert.deepEqual(synced, ["0.9.0"]);
+});
+
+test("hook formats codex, antigravity and claude output, caches briefly, and stays silent when empty", async t => {
+  const { runHook } = await import("../cli/hook.mjs");
+  const home = login(t);
+  const dir = join(home, ".config", "fairhand");
+  let apiCalls = 0;
+  const brief = {
+    github_id: 7,
+    account: "actor_7",
+    admin: false,
+    messages: [{ id: "msg_" + "1".repeat(32), repo: "tongmd/ulemii", sender_id: 42, body: "Ping from teammate" }],
+    assigned_tasks: [],
+    claimable_tasks: [{ id: "fh_" + "2".repeat(32), repo: "tongmd/ulemii", credits: 80, title: "Build feature" }],
+    pending_reviews: [],
+    pending_applications: [],
+    pending_proposals: [],
+    inbox_count: 0,
+  };
+  const api = async path => {
+    apiCalls++;
+    assert.equal(path, "brief");
+    return brief;
+  };
+  const cfg = { api_key: "tok", github_id: 7 };
+
+  // Silent when logged out.
+  assert.equal(await runHook({ format: "codex", dir, cfg: null, api, env: { FAIRHAND_AUTO_UPDATE: "0" } }), "");
+
+  // Codex format + cache reuse within 20s.
+  const codexOut = await runHook({ format: "codex", dir, cfg, api, now: 1000, env: { FAIRHAND_AUTO_UPDATE: "0" } });
+  const codexJson = JSON.parse(codexOut);
+  assert.match(codexJson.hookSpecificOutput.additionalContext, /Ping from teammate/);
+  assert.match(codexJson.hookSpecificOutput.additionalContext, /Build feature/);
+  assert.equal(apiCalls, 1);
+
+  const agyOut = await runHook({ format: "antigravity", dir, cfg, api, now: 5000, env: { FAIRHAND_AUTO_UPDATE: "0" } });
+  const agyJson = JSON.parse(agyOut);
+  assert.match(agyJson.injectSteps[0].systemMessage.systemMessage, /Ping from teammate/);
+  assert.equal(apiCalls, 1);
+
+  // Silent when empty.
+  const emptyApi = async () => ({
+    github_id: 7, account: "actor_7", admin: false,
+    messages: [], assigned_tasks: [], claimable_tasks: [],
+    pending_reviews: [], pending_applications: [], pending_proposals: [], inbox_count: 0,
+  });
+  assert.equal(await runHook({ format: "claude", dir, cfg, api: emptyApi, noCache: true, now: 30000, env: { FAIRHAND_AUTO_UPDATE: "0" } }), "");
+});
+
+test("setup auto-configures codex, code0, antigravity and claude hooks without touching existing hooks", async t => {
+  const { readFileSync, existsSync } = await import("node:fs");
+  const { setup } = await import("../cli/setup.mjs");
+  const home = mkdtempSync(join(tmpdir(), "fairhand-setup-"));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+
+  // Seed existing Canon & slowMM hooks in .codex, .codex-code0, .claude, and .gemini.
+  const existingCodex = { hooks: { UserPromptSubmit: [{ hooks: [{ command: "'/bin/canon' hook", timeout: 5, type: "command" }] }] } };
+  for (const d of [".codex", ".codex-code0"]) {
+    mkdirSync(join(home, d), { recursive: true });
+    writeFileSync(join(home, d, "hooks.json"), JSON.stringify(existingCodex));
+  }
+  mkdirSync(join(home, ".gemini", "config", "plugins", "canon"), { recursive: true });
+  mkdirSync(join(home, ".claude"), { recursive: true });
+  writeFileSync(join(home, ".claude", "settings.json"), JSON.stringify({ model: "opus", hooks: existingCodex.hooks }));
+
+  const first = setup("install", { home, env: { PATH: "" }, nodePath: "/usr/bin/node", cliPath: "/opt/fairhand/fairhand.mjs" });
+  assert.equal(first.codex.length, 2);
+  assert.ok(first.antigravity);
+  assert.ok(first.claude);
+
+  // Idempotent re-install adds no duplicates.
+  setup("install", { home, env: { PATH: "" }, nodePath: "/usr/bin/node", cliPath: "/opt/fairhand/fairhand.mjs" });
+  const codexHooks = JSON.parse(readFileSync(join(home, ".codex", "hooks.json"), "utf8"));
+  assert.equal(codexHooks.hooks.UserPromptSubmit.length, 2);
+  assert.equal(codexHooks.hooks.UserPromptSubmit[0].hooks[0].command, "'/bin/canon' hook");
+  assert.match(codexHooks.hooks.UserPromptSubmit[1].hooks[0].command, /fairhand\.mjs' 'hook' '--format' 'codex'/);
+
+  const agyHooks = JSON.parse(readFileSync(join(home, ".gemini", "config", "plugins", "fairhand", "hooks.json"), "utf8"));
+  assert.equal(agyHooks.fairhand.enabled, true);
+  assert.match(agyHooks.fairhand.PreInvocation[0].command, /--format' 'antigravity'/);
+  assert.match(agyHooks.fairhand.SessionStart[0].command, /--format' 'antigravity'/);
+
+  const claudeSettings = JSON.parse(readFileSync(join(home, ".claude", "settings.json"), "utf8"));
+  assert.equal(claudeSettings.model, "opus");
+  assert.equal(claudeSettings.hooks.UserPromptSubmit.length, 2);
+
+  // Clean removal preserves Canon hook and removes only Fairhand entries.
+  setup("remove", { home, env: { PATH: "" } });
+  const afterCodex = JSON.parse(readFileSync(join(home, ".codex", "hooks.json"), "utf8"));
+  assert.equal(afterCodex.hooks.UserPromptSubmit.length, 1);
+  assert.equal(afterCodex.hooks.UserPromptSubmit[0].hooks[0].command, "'/bin/canon' hook");
+  assert.equal(existsSync(join(home, ".gemini", "config", "plugins", "fairhand")), false);
+  assert.equal(existsSync(join(home, ".gemini", "config", "plugins", "canon")), true);
+  const afterClaude = JSON.parse(readFileSync(join(home, ".claude", "settings.json"), "utf8"));
+  assert.equal(afterClaude.hooks.UserPromptSubmit.length, 1);
+});
+
+test("setup still wires agent hooks when SKILL.md is pre-existing and ensureSetup runs once per version", async t => {
+  const { readFileSync } = await import("node:fs");
+  const { setup, ensureSetup } = await import("../cli/setup.mjs");
+  const home = mkdtempSync(join(tmpdir(), "fairhand-ensure-"));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+
+  mkdirSync(join(home, ".agents", "skills", "fairhand"), { recursive: true });
+  writeFileSync(join(home, ".agents", "skills", "fairhand", "SKILL.md"), "custom skill\n");
+  mkdirSync(join(home, ".codex"), { recursive: true });
+  mkdirSync(join(home, ".gemini"), { recursive: true });
+  mkdirSync(join(home, ".claude"), { recursive: true });
+
+  const cfgDir = join(home, ".config", "fairhand");
+  const globalCli = join(home, "global", "lib", "node_modules", "fairhand", "fairhand.mjs");
+
+  const first = ensureSetup(cfgDir, "0.5.0", { home, env: { PATH: "" }, nodePath: "/usr/bin/node", cliPath: globalCli });
+  assert.ok(first);
+  assert.match(first.skill.skipped, /Preserving modified file/);
+  assert.equal(first.codex.length, 1);
+  assert.ok(first.antigravity);
+  assert.ok(first.claude);
+  assert.equal(readFileSync(join(home, ".agents", "skills", "fairhand", "SKILL.md"), "utf8"), "custom skill\n");
+
+  // Repeat call for same version & path is a fast no-op.
+  const second = ensureSetup(cfgDir, "0.5.0", { home, env: { PATH: "" }, nodePath: "/usr/bin/node", cliPath: globalCli });
+  assert.equal(second, null);
+
+  // Version bump triggers setup again, and forceSkill refreshes SKILL.md when requested.
+  const third = ensureSetup(cfgDir, "0.5.1", { home, env: { PATH: "" }, nodePath: "/usr/bin/node", cliPath: globalCli });
+  assert.ok(third);
+  const forced = setup("install", { home, env: { PATH: "" }, nodePath: "/usr/bin/node", cliPath: globalCli, forceSkill: true });
+  assert.ok(forced.skill.installed);
+  assert.match(readFileSync(join(home, ".agents", "skills", "fairhand", "SKILL.md"), "utf8"), /fairhand brief/);
+});
+

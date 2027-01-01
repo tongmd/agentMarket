@@ -5,6 +5,7 @@ import secrets
 from fastapi.responses import FileResponse
 import re
 import hashlib
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -32,6 +33,14 @@ class Job(BaseModel):
     credits: int = Field(strict=True, ge=1, le=1_000_000_000)
     request_id: UUID
     assignee_id: int | None = Field(default=None, strict=True, gt=0, lt=2**63)
+
+
+class MessageInput(BaseModel):
+    repo: str = Field(max_length=160)
+    recipient_id: int = Field(strict=True, gt=0, lt=2**63)
+    body: str = Field(min_length=1, max_length=2000)
+    request_id: UUID
+    task_id: str | None = Field(default=None, pattern="^fh_[a-f0-9]{32}$")
 
 
 class Assignment(BaseModel):
@@ -296,9 +305,15 @@ def repair_evidence(job, merge, branch, failures):
     results_read = _repair_reads.submit(check_results, repo, fix)
     detail = detail_read.result()
     paths = {f["filename"] for f in detail["files"]}
-    if (detail["sha"] != fix or len(detail["files"]) >= 300
-            or any(f.get(k, "").startswith(".github/") for f in detail["files"]
-                   for k in ("filename", "previous_filename"))):
+    if (
+        detail["sha"] != fix
+        or len(detail["files"]) >= 300
+        or any(
+            f.get(k, "").startswith(".github/")
+            for f in detail["files"]
+            for k in ("filename", "previous_filename")
+        )
+    ):
         raise Conflict(error)
     original = paths_read.result()
     if not paths.intersection(f["filename"] for f in original):
@@ -311,7 +326,8 @@ def repair_evidence(job, merge, branch, failures):
 
     def workflow(check, sha, repaired):
         match = re.fullmatch(
-            rf"https://github\.com/{re.escape(repo)}/actions/runs/(\d+)/job/\d+", check.get("details_url") or ""
+            rf"https://github\.com/{re.escape(repo)}/actions/runs/(\d+)/job/\d+",
+            check.get("details_url") or "",
         )
         if (check.get("app") or {}).get("id") != 15368 or not match:
             raise Conflict(error)
@@ -323,19 +339,31 @@ def repair_evidence(job, merge, branch, failures):
         run = runs[run_id]
         if run["head_sha"] != sha or run["repository"]["id"] != job["repo_id"]:
             raise Conflict(error)
-        if repaired and (run["event"] != "push" or run["head_branch"] != branch
-                         or run["conclusion"] != "success" or run["actor"]["id"] != job["owner_id"]):
+        if repaired and (
+            run["event"] != "push"
+            or run["head_branch"] != branch
+            or run["conclusion"] != "success"
+            or run["actor"]["id"] != job["owner_id"]
+        ):
             raise Conflict(error)
         return run["workflow_id"], check["name"]
 
     required = {workflow(r, job["sha"], False) for r in failures}
-    passed = {workflow(r, fix, True) for r in checks if r["conclusion"] == "success"
-              and r["name"] in {name for _, name in required}
-              and (r.get("app") or {}).get("id") == 15368}
+    passed = {
+        workflow(r, fix, True)
+        for r in checks
+        if r["conclusion"] == "success"
+        and r["name"] in {name for _, name in required}
+        and (r.get("app") or {}).get("id") == 15368
+    }
     if not required.issubset(passed):
         raise Conflict(error)
-    return dict(repair_sha=fix, repair_checks=len(checks) + statuses,
-                failed_check_ids=[r["id"] for r in failures], review_run_ids=sorted(runs))
+    return dict(
+        repair_sha=fix,
+        repair_checks=len(checks) + statuses,
+        failed_check_ids=[r["id"] for r in failures],
+        review_run_ids=sorted(runs),
+    )
 
 
 def inspect_pr(job, number, uid, verify=False, *, automatic=False, allow_repair=False):
@@ -367,11 +395,13 @@ def inspect_pr(job, number, uid, verify=False, *, automatic=False, allow_repair=
         if automatic:
             # A merge is approval only when the assigning publisher performed it
             # after the contributor had registered this exact revision.
-            if (not data.get("merged_at")
-                    or (data.get("merged_by") or {}).get("id") != job["owner_id"]
-                    or job.get("assignee_id") != uid
-                    or datetime.fromisoformat(data["merged_at"].replace("Z", "+00:00")).timestamp()
-                    <= job["submitted_at"]):
+            if (
+                not data.get("merged_at")
+                or (data.get("merged_by") or {}).get("id") != job["owner_id"]
+                or job.get("assignee_id") != uid
+                or datetime.fromisoformat(data["merged_at"].replace("Z", "+00:00")).timestamp()
+                <= job["submitted_at"]
+            ):
                 raise Conflict("Publisher review required")
         checks, statuses = check_results(repo, sha)
         failures = [r for r in checks if r["conclusion"] not in ("success", "neutral", "skipped")]
@@ -413,8 +443,14 @@ def review(market, user, task, body, *, automatic=False):
         if job["state"] != "submitted" or body.sha != job["sha"]:
             raise Conflict("Specify the reviewed head SHA")
         if action == "verify":
-            evidence = inspect_pr(job, job["pr"], job["author"], True, automatic=automatic,
-                                  allow_repair=uid == job["owner_id"] and not automatic)
+            evidence = inspect_pr(
+                job,
+                job["pr"],
+                job["author"],
+                True,
+                automatic=automatic,
+                allow_repair=uid == job["owner_id"] and not automatic,
+            )
             if automatic:
                 evidence["verified_by_merge"] = True
     elif job["state"] != "open":
@@ -456,7 +492,8 @@ def reconcile_merge(market, cursor=""):
                  AND json_extract(j.data,'$.state')='submitted'
                  AND json_extract(j.data,'$.submitted_at') IS NOT NULL
                  AND json_extract(j.data,'$.assignee_id')=json_extract(j.data,'$.author')
-               ORDER BY j.id<=?,j.id LIMIT 1""", (ADMIN, cursor)
+               ORDER BY j.id<=?,j.id LIMIT 1""",
+            (ADMIN, cursor),
         ).fetchone()
     if not row:
         return ""
@@ -495,6 +532,79 @@ def remind_assignments(market):
     return write(market.store, op)
 
 
+@contextmanager
+def snapshot(store):
+    # Pooled connections use autocommit. Pin visibility and data to the same WAL snapshot.
+    with store.read() as c:
+        c.execute("BEGIN")
+        try:
+            yield c
+        finally:
+            c.rollback()
+
+
+MESSAGE_FIELDS = "id,repo,sender_id,recipient_id,task_id,body,created_at,read_at"
+
+
+def messages(c, uid, allowed, unread=True, repo=None, limit=20):
+    if repo is not None:
+        allowed = allowed.intersection({repo})
+    if not allowed:
+        return []
+    query = f"""SELECT {MESSAGE_FIELDS} FROM fh_messages
+                WHERE recipient_id=? AND repo IN (SELECT value FROM json_each(?))"""
+    if unread:
+        query += " AND read_at IS NULL"
+    query += " ORDER BY created_at DESC,rowid DESC LIMIT ?"
+    return [dict(r) for r in c.execute(query, (uid, json.dumps(list(allowed)), max(1, min(limit, 100))))]
+
+
+def send_message(market, u, body):
+    actor, sender = u
+    recipient, repo, task = body.recipient_id, body.repo, body.task_id
+    request = str(body.request_id)
+    mid = "msg_" + hashlib.sha256(f"{sender}/{request}".encode()).hexdigest()[:32]
+
+    def op(c):
+        text = body.body.strip()
+        if not text:
+            raise ValueError("A message is required")
+        if sender == recipient or repo not in visible(c, sender) or repo not in visible(c, recipient):
+            raise Forbidden("Choose another approved project member")
+        if task is not None:
+            try:
+                job = load(c, task)
+            except NotFound:
+                raise Forbidden("Invalid project task") from None
+            if job["repo"] != repo:
+                raise Forbidden("Invalid project task")
+        terms = dict(repo=repo, recipient_id=recipient, task_id=task, body=text)
+        row = c.execute(
+            f"SELECT {MESSAGE_FIELDS} FROM fh_messages WHERE sender_id=? AND request_id=?",
+            (sender, request),
+        ).fetchone()
+        if row:
+            if any(row[k] != v for k, v in terms.items()):
+                raise Conflict("Message request already used")
+            return dict(row)
+        if c.execute(
+            """SELECT 1 FROM fh_messages WHERE sender_id=? AND recipient_id=? AND repo=?
+               AND read_at IS NULL LIMIT 1 OFFSET 199""",
+            (sender, recipient, repo),
+        ).fetchone():
+            raise Conflict("Too many unread messages to this member")
+        now = market.clock()
+        c.execute(
+            """INSERT INTO fh_messages(id,request_id,repo,sender_id,recipient_id,task_id,body,created_at)
+               VALUES (?,?,?,?,?,?,?,?)""",
+            (mid, request, repo, sender, recipient, task, text, now),
+        )
+        market.store.event(c, mid, actor, "github_message_sent", dict(repo=repo, recipient_id=recipient), now)
+        return dict(id=mid, sender_id=sender, created_at=now, read_at=None, **terms)
+
+    return write(market.store, op)
+
+
 def install(app, market):
     with market.store.transaction() as c:
         c.execute("CREATE TABLE IF NOT EXISTS fh_sessions(hash TEXT PRIMARY KEY,uid INTEGER,expires REAL)")
@@ -508,6 +618,22 @@ def install(app, market):
         c.execute("CREATE TABLE IF NOT EXISTS fh_users(uid INTEGER PRIMARY KEY,actor TEXT UNIQUE NOT NULL)")
         c.execute(
             "CREATE TABLE IF NOT EXISTS fh_tags(repo TEXT,uid INTEGER,tag TEXT,PRIMARY KEY(repo,uid,tag))"
+        )
+        c.execute(
+            """CREATE TABLE IF NOT EXISTS fh_messages(
+                id TEXT PRIMARY KEY, request_id TEXT NOT NULL, repo TEXT NOT NULL,
+                sender_id INTEGER NOT NULL, recipient_id INTEGER NOT NULL, task_id TEXT,
+                body TEXT NOT NULL, created_at REAL NOT NULL, read_at REAL,
+                UNIQUE(sender_id, request_id))"""
+        )
+        c.execute(
+            """CREATE INDEX IF NOT EXISTS fh_messages_recipient_unread
+               ON fh_messages(recipient_id, read_at, created_at DESC)"""
+        )
+        c.execute("CREATE INDEX IF NOT EXISTS fh_messages_repo_created ON fh_messages(repo, created_at DESC)")
+        c.execute(
+            """CREATE INDEX IF NOT EXISTS fh_messages_unread_pair
+               ON fh_messages(sender_id, recipient_id, repo) WHERE read_at IS NULL"""
         )
         c.execute("CREATE TABLE IF NOT EXISTS fh_inbox(id TEXT PRIMARY KEY,uid INTEGER,task TEXT UNIQUE)")
         c.execute("CREATE TABLE IF NOT EXISTS fh_daily(day TEXT PRIMARY KEY)")
@@ -652,6 +778,74 @@ def install(app, market):
             return save(market, c, u[0], job, "assignment")
 
         return write(market.store, op)
+
+    @app.post("/api/github/messages")
+    def send(body: MessageInput, u=Depends(user)):
+        return send_message(market, u, body)
+
+    @app.get("/api/github/messages")
+    def received(unread: bool = True, repo: str | None = None, limit: int = 50, u=Depends(user)):
+        with snapshot(market.store) as c:
+            return messages(c, u[1], visible(c, u[1]), unread, repo, limit)
+
+    @app.post("/api/github/messages/{message_id}/read")
+    def read_message(message_id: str, u=Depends(user)):
+        if not re.fullmatch("msg_[a-f0-9]{32}", message_id):
+            raise ValueError("Invalid message ID")
+
+        def op(c):
+            c.execute(
+                "UPDATE fh_messages SET read_at=COALESCE(read_at, ?) WHERE id=? AND recipient_id=?",
+                (market.clock(), message_id, u[1]),
+            )
+            return dict(id=message_id, ok=True, read=True)
+
+        return write(market.store, op)
+
+    @app.get("/api/github/brief")
+    def brief(u=Depends(user)):
+        actor, uid = u
+        with snapshot(market.store) as c:
+            allowed = visible(c, uid)
+            repos = json.dumps(list(allowed))
+            owners = projects(c)
+            assigned, claimable, reviews = [], [], []
+            for (data,) in c.execute(
+                """SELECT data FROM fh_jobs WHERE json_extract(data,'$.state') IN ('open','submitted')
+                   AND json_extract(data,'$.repo') IN (SELECT value FROM json_each(?)) ORDER BY rowid DESC""",
+                (repos,),
+            ):
+                job = json.loads(data)
+                if job["state"] == "submitted":
+                    if job["publisher"] == actor:
+                        reviews.append(job)
+                elif job.get("assignee_id") == uid:
+                    assigned.append(job)
+                elif job.get("assignee_id") is None and job["publisher"] != actor and len(claimable) < 30:
+                    claimable.append(job)
+            applications = [
+                dict(r)
+                for r in c.execute("SELECT * FROM fh_members WHERE status='pending'")
+                if r["repo"] in owners and owners[r["repo"]][1] == uid
+            ]
+            proposals = []
+            if uid == ADMIN:
+                proposals = [dict(r) for r in c.execute("SELECT * FROM fh_proposals WHERE status='pending'")]
+            count = c.execute(
+                """SELECT count(*) FROM fh_inbox i JOIN fh_jobs j ON i.task=j.id
+                   WHERE i.uid=? AND json_extract(j.data,'$.repo') IN (SELECT value FROM json_each(?))""",
+                (uid, repos),
+            ).fetchone()[0]
+            return dict(
+                **me(u),
+                messages=messages(c, uid, allowed),
+                assigned_tasks=assigned,
+                claimable_tasks=claimable,
+                pending_reviews=reviews,
+                pending_applications=applications,
+                pending_proposals=proposals,
+                inbox_count=count,
+            )
 
     @app.get("/api/github/inbox")
     def inbox(u=Depends(user)):

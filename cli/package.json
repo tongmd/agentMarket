@@ -1,10 +1,12 @@
 {
   "name": "fairhand",
-  "version": "0.4.3",
+  "version": "0.5.0",
   "description": "Find Fairhand community projects, submit GitHub pull requests and track verified contributions.",
   "license": "SEE LICENSE IN LICENSE",
   "type": "module",
-  "scripts": {"postinstall": "node skill.mjs"},
+  "scripts": {
+    "postinstall": "node setup.mjs"
+  },
   "bin": {
     "fairhand": "fairhand.mjs"
   },
@@ -17,6 +19,8 @@
     "updates.mjs",
     "daily.mjs",
     "skill.mjs",
+    "hook.mjs",
+    "setup.mjs",
     "fairhand/"
   ],
   "repository": {
