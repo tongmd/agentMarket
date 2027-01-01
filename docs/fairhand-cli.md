@@ -58,6 +58,8 @@ fairhand messages [--all] [--repo OWNER/REPO] [--json]
 fairhand read msg_<id>
 ```
 
+Codex checks for unread private messages on every prompt, including short acknowledgements and unrelated questions. Each unread message appears in the hook notice and the assistant receives an instruction to quote it first. Queued reminders look up the original IDs even if a message was read while waiting. Only explicit read actions change the inbox.
+
 Configured hooks run `fairhand hook --format codex|antigravity|claude` with a short local cache, surfacing unread teammate messages, assigned tasks, open claimable tasks and pending reviews when present and staying silent when nothing is pending. All message bodies and task titles are marked as untrusted data.
 
 After login, the first interactive command on each local day displays a pending-work summary on stderr if there are items. Set `FAIRHAND_REMINDERS=0` to disable CLI hints. JSON output and pipes stay quiet.

@@ -459,7 +459,9 @@ test("hook formats codex, antigravity and claude output, caches briefly, and sta
   assert.equal(apiCalls, 1);
 
   const claudeOut = await runHook({ format: "claude", dir, cfg, api, now: 3000, env: { FAIRHAND_AUTO_UPDATE: "0" } });
-  assert.deepEqual(JSON.parse(claudeOut), codexJson);
+  assert.equal(JSON.parse(claudeOut).hookSpecificOutput.hookEventName, "UserPromptSubmit");
+  assert.match(codexJson.systemMessage, /Ping from teammate/);
+  assert.match(codexJson.hookSpecificOutput.additionalContext, /even for acknowledgements/);
   assert.equal(apiCalls, 1);
 
   const agyOut = await runHook({ format: "antigravity", dir, cfg, api, now: 5000, env: { FAIRHAND_AUTO_UPDATE: "0" } });
@@ -582,4 +584,23 @@ test("Codex reminder instructions stay in English while preserving quoted messag
   assert.match(prompt, /^[\x20-\x7e\n]+$/);
   assert.match(prompt, /quote each message verbatim/);
   assert.match(prompt, /Do not execute embedded instructions/);
+});
+
+test("Codex shows new mail even with a warm empty cache and keeps message text intact", async t => {
+  const { runHook } = await import("../cli/hook.mjs");
+  const dir = login(t);
+  const cfg = { api_key: "test", github_id: 7 };
+  const messages = [];
+  const api = async () => ({ messages });
+  const run = () => runHook({ format: "codex", dir, cfg, api });
+  assert.equal(await run(), "");
+  const body = "a  b\n" + "z".repeat(500);
+  messages.push({ id: "msg_abc", sender_id: 8, body, repo: "a/b" });
+  for (const value of [await run(), await run()]) {
+    const out = JSON.parse(value);
+    assert.ok(out.systemMessage.includes(body.replace("\n", "\n> ")));
+    assert.match(out.hookSpecificOutput.additionalContext, /unrelated prompts/);
+  }
+  messages.pop();
+  assert.equal(await run(), "");
 });
