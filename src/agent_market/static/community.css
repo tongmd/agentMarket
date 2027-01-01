@@ -482,7 +482,7 @@ main { max-width: 1180px; padding: 16px 20px 48px; gap: 36px; }
 .brand { display: inline-flex; align-items: center; gap: 8px; color: var(--ink); font-weight: 700; font-size: 19px; min-height: 44px; }
 .brand:hover { color: var(--ink); text-decoration: none; }
 .site-header nav { gap: 4px; }
-.site-header nav a { padding: 8px 12px; min-height: 44px; }
+.site-header nav a { padding: 8px 12px; min-width: 44px; min-height: 44px; }
 .header-actions { display: flex; align-items: center; flex-wrap: nowrap; gap: 8px; }
 #language { width: 110px; flex: 0 0 auto; min-height: 44px; background-color: var(--canvas); border-color: var(--hairline); }
 button, a.primary, .text-action, summary, select, input { min-height: 44px; }
