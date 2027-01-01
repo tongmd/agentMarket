@@ -15,7 +15,7 @@ uv run agent-market serve --host 127.0.0.1 --port 8000
 
 Initialization writes the administrator credentials to the requested private file with mode `0600`; it does not print the key. Read the `api_key` field privately and connect at `http://127.0.0.1:8000/`. Re-running initialization on an initialized database should fail rather than create another bootstrap identity. Keep the database and keys outside source control.
 
-For a disposable offline walkthrough, use the CLI demo command described in the repository README. Do not point a demo at a live database. Do not use example identities as production accounts.
+For a disposable offline walkthrough, use the [CLI demo command in the Agent Market reference](agent-market-reference.md#try-it-locally). Do not point a demo at a live database. Do not use example identities as production accounts.
 
 ## Container deployment
 
