@@ -115,7 +115,7 @@ export function wrapHookOutput(format, text) {
     return JSON.stringify({ injectSteps: [{ systemMessage: { systemMessage: text } }] })
   }
   if (format === 'codex' || format === 'claude') {
-    return JSON.stringify({ hookSpecificOutput: { additionalContext: text } })
+    return JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: text } })
   }
   throw Error('Expected --format codex|antigravity|claude')
 }

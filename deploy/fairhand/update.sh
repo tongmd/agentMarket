@@ -42,8 +42,14 @@ switch_release "$next"
 systemctl restart "${services[@]}"
 url=http://127.0.0.1:18970
 curl -fsS --retry 10 --retry-delay 1 --retry-connrefused --max-time 4 "$url/health" >/dev/null
-curl -fsS --max-time 5 "$url/api/github/repos" | grep -q tongmd/bigsleep
-curl -fsS --max-time 5 "$url/fairhand.tgz" | tar tzf - | grep -q package/fairhand.mjs
+# Drain the full responses. With pipefail, grep -q can make tar or curl fail on SIGPIPE.
+curl -fsS --max-time 5 "$url/api/github/repos" | grep -F tongmd/bigsleep >/dev/null
+curl -fsS --max-time 5 "$url/fairhand.tgz" | tar tzf - | grep -Fx package/fairhand.mjs >/dev/null
+# Both private routes must exist and require login. Never send a test message on production.
+for route in messages brief; do
+  status=$(curl -sS --max-time 5 -o /dev/null -w '%{http_code}' "$url/api/github/$route")
+  [[ "$status" == 401 ]]
+done
 for unit in "${services[@]}"; do systemctl is-active --quiet "$unit"; done
 trap - ERR
 echo "Deployed $sha"

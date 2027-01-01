@@ -285,10 +285,14 @@ async function run(){
       return print(await api('tags',{repo:a,github_id:memberId(b),action:cmd==='tag'?'add':'remove',tags:rest.flatMap(t=>t.split(','))}))
     }
     case 'inbox':return a==='--watch'?assignments():print(await api('inbox'))
-    case 'read':
-      if(/^msg_[a-f0-9]{32}$/.test(a))return print(await api('messages/'+a+'/read',{}))
-      if(/^[a-f0-9]{32}$/.test(a))return print(await api('inbox/'+a+'/read',{}))
-      throw Error('Expected notification or message ID')
+    case 'read':{
+      const message=/^msg_[a-f0-9]{32}$/.test(a)
+      if(!message&&!/^[a-f0-9]{32}$/.test(a))throw Error('Expected notification or message ID')
+      const result=await api((message?'messages/':'inbox/')+a+'/read',{})
+      // A cached brief can still contain the unread item after the server acknowledges it.
+      try{unlinkSync(join(dir,'brief-cache.json'))}catch{ /* Cache removal is best effort. */ }
+      return print(result)
+    }
     case 'assign':case 'unassign':
       if(!/^fh_[a-f0-9]{32}$/.test(a))throw Error('Expected task ID')
       return print(await api('tasks/'+a+'/assignment',{assignee_id:cmd==='assign'?memberId(b):null}))

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -354,6 +354,18 @@ test("send, messages, read msg_..., available and brief commands hit scoped endp
   assert.match(briefOut.stdout, /untrusted text/);
 });
 
+test("only successful reads invalidate the cached unread brief", t => {
+  const home = login(t);
+  const cache = join(home, ".config", "fairhand", "brief-cache.json");
+  for (const id of ["msg_" + "a".repeat(32), "b".repeat(32)]) {
+    writeFileSync(cache, JSON.stringify({ brief: { messages: [{ id }] } }));
+    assert.equal(run(["read", id], { detail: "Try again" }, home, 503).status, 1);
+    assert.equal(existsSync(cache), true);
+    assert.equal(run(["read", id], { id, ok: true }, home).status, 0);
+    assert.equal(existsSync(cache), false);
+  }
+});
+
 test("autoUpdate installs newer stable versions in background with atomic lock and skips local/opt-out", async t => {
   const { autoUpdate, upgradeNow } = await import("../cli/updates.mjs");
   const home = login(t);
@@ -441,8 +453,13 @@ test("hook formats codex, antigravity and claude output, caches briefly, and sta
   // Codex format + cache reuse within 20s.
   const codexOut = await runHook({ format: "codex", dir, cfg, api, now: 1000, env: { FAIRHAND_AUTO_UPDATE: "0" } });
   const codexJson = JSON.parse(codexOut);
+  assert.equal(codexJson.hookSpecificOutput.hookEventName, "UserPromptSubmit");
   assert.match(codexJson.hookSpecificOutput.additionalContext, /Ping from teammate/);
   assert.match(codexJson.hookSpecificOutput.additionalContext, /Build feature/);
+  assert.equal(apiCalls, 1);
+
+  const claudeOut = await runHook({ format: "claude", dir, cfg, api, now: 3000, env: { FAIRHAND_AUTO_UPDATE: "0" } });
+  assert.deepEqual(JSON.parse(claudeOut), codexJson);
   assert.equal(apiCalls, 1);
 
   const agyOut = await runHook({ format: "antigravity", dir, cfg, api, now: 5000, env: { FAIRHAND_AUTO_UPDATE: "0" } });
