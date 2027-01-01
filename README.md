@@ -39,6 +39,12 @@ fairhand applications
 
 After the repository owner approves your request, run `fairhand tasks`. Choose an open task, test your changes and open a pull request against the default branch. Submit it with `fairhand submit TASK_ID PR_NUMBER`. The publisher reviews the exact commit and verifies it after merge. Check your share with `fairhand contributions tongmd/agentMarket`.
 
+## Contributor accounts
+
+Approval on a Fairhand project enables a personal [Ulemii](https://app.ulemii.com) workspace and an isolated Canon account. Use the same GitHub account on both sites. Ulemii refreshes approvals every 30 seconds. First sign-in creates the workspace. Joining several projects keeps one identity and separate project scores.
+
+After `fairhand login`, run `fairhand canon` to configure a Canon client. Set the three environment variables shown by the command for that client only. For HTTP MCP, use the displayed MCP URL with a bearer token from the indicated local file. The command rotates the Canon token for this session. It expires with your Fairhand login and stops working on logout. Keep your Fairhand credential separate.
+
 ## Copy this prompt into Codex
 
 Copy the entire block once. Codex will guide you through any sign-in or permission checks that need your input.

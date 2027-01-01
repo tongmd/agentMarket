@@ -444,3 +444,26 @@ def test_daily_assignment_inbox(community):
     review(client, owner, task, "cancel")
     market.clock = lambda: start + 172800
     assert gh.remind_assignments(market) == 0 and not inbox()
+
+
+def test_contributor_accounts(community, monkeypatch):
+    client, auth, _ = community
+    url = API + "/suite"
+    monkeypatch.setenv("FH_ROSTER_KEY", "a" * 64)
+    monkeypatch.setenv("FH_CANON_KEY", "b" * 64)
+    service = {"Authorization": "Bearer " + "a" * 64}
+    assert client.get(url + "/roster", headers=auth[gh.ADMIN]).status_code == 403
+    assert client.post(url + "/canon", headers=auth[333]).status_code == 403
+    join(client, auth, 333)
+    join(client, auth, 333, OTHER)
+    assert client.get(url + "/roster", headers=service).json() == sorted([333, gh.ADMIN])
+    path = url + "/canon"
+    token = client.post(path, headers=auth[333]).json()["token"]
+    scoped = {"Authorization": "Bearer " + token}
+    assert client.get(API + "/me", headers=scoped).status_code == 401
+    assert client.get(path + "/v1/memory", headers=auth[333]).status_code == 401
+    assert client.get(path + "/v1/memory?owner=github-444", headers=scoped).status_code == 403
+    assert client.post(path + "/v1/events", headers=scoped, json={"owner": "github-444"}).status_code == 403
+    assert client.get(path + "/unknown", headers=scoped).status_code == 404
+    assert client.post(API + "/logout", headers=auth[333]).is_success
+    assert client.get(path + "/v1/memory", headers=scoped).status_code == 403

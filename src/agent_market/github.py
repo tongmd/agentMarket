@@ -429,6 +429,10 @@ def install(app, market):
             raise HTTPException(401, "Run fairhand login")
         return row[0], row[1]
 
+    from . import suite
+
+    suite.install(app, market, user, projects, write)
+
     @app.post("/api/github/logout")
     def logout(authorization: str = Header(default="")):
         key = hashlib.sha256(authorization[7:].encode()).hexdigest()

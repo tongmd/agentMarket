@@ -69,6 +69,16 @@ async function login(){
   renameSync(tmp,file)
   print({github_id:result.github_id,account:result.actor.id})
 }
+async function canon(){
+  const {token,owner}=await api('suite/canon',{})
+  if(!/^fhc_[A-Za-z0-9_-]{43}$/.test(token)||owner!=='github-'+config().github_id)throw Error('Unexpected Canon account')
+  const tokenFile=join(dir,'canon-'+config().github_id+'.token')
+  const tmp=tokenFile+'.'+randomUUID()
+  writeFileSync(tmp,token,{flag:'wx',mode:0o600})
+  renameSync(tmp,tokenFile)
+  const url=base+'suite/canon'
+  print({CANON_URL:url,CANON_OWNER:owner,CANON_TOKEN_FILE:tokenFile,mcp:url+'/mcp'})
+}
 async function list(){
   const projects=await api('repos',undefined,false)
   projects.sort((x,y)=>x.repo.localeCompare(y.repo))
@@ -122,6 +132,7 @@ async function run(){
   switch(cmd){
     case '--version':case '-v':return console.log(JSON.parse(readFileSync(new URL('./package.json',import.meta.url),'utf8')).version)
     case 'login':return login()
+    case 'canon':return canon()
     case 'logout':if(config()){await api('logout',{});unlinkSync(file)}return
     case 'list':return list()
     case 'contributions':return contributions(a)
@@ -196,7 +207,7 @@ async function run(){
     case 'submit':case 'verify':case 'reject':case 'cancel':
       if(!/^fh_[a-f0-9]{32}$/.test(a))throw Error('Expected task ID')
       return print(await api('tasks/'+a,{action:cmd,...(cmd==='submit'?{pr:Number(b)}:{sha:b})}))
-    default:console.log('fairhand login [--no-browser] | logout | me\n'+
+    default:console.log('fairhand login [--no-browser] | logout | me | canon\n'+
       'fairhand list [--json]  Show approved Fairhand community projects only\n'+
       'fairhand contributions [OWNER/REPO] [--json]  Show project points, control and scored PRs by GitHub ID\n'+
       'fairhand propose OWNER/REPO | proposals | accept|decline OWNER/REPO\n'+
