@@ -16,7 +16,7 @@ import {mkdirSync,readFileSync,writeFileSync,renameSync,unlinkSync} from 'node:f
 if(process.env.NODE_USE_ENV_PROXY===undefined&&(process.env.HTTPS_PROXY||process.env.https_proxy)){
   http.setGlobalProxyFromEnv?.()
 }
-const base='https://fairhand.wyndlab.com/api/github/'
+const base='https://fairhand.dev/api/github/'
 const dir=join(homedir(),'.config','fairhand'), file=join(dir,'login.json')
 const args=process.argv.slice(2), json=args.includes('--json')
 const [cmd,a,b,...rest]=args.filter(x=>x!=='--json')

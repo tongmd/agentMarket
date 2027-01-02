@@ -6,7 +6,7 @@ Run `fairhand list` to see only approved Fairhand community projects. The comman
 
 ## Connect membership to GitHub access
 
-With Fairhand 0.3.0 or later, an individual repository owner can opt into GitHub write invitations per project. Install the [hosted CLI](https://fairhand.wyndlab.com/fairhand.tgz) with `npm install -g https://fairhand.wyndlab.com/fairhand.tgz`. Sign into Fairhand and GitHub CLI as the same owner. Run the following only if every approved member should have write access.
+With Fairhand 0.3.0 or later, an individual repository owner can opt into GitHub write invitations per project. Install the [hosted CLI](https://fairhand.dev/fairhand.tgz) with `npm install -g https://fairhand.dev/fairhand.tgz`. Sign into Fairhand and GitHub CLI as the same owner. Run the following only if every approved member should have write access.
 
 ```sh
 fairhand bind OWNER/REPO

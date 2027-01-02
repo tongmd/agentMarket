@@ -1,6 +1,6 @@
 {
   "name": "fairhand",
-  "version": "0.6.4",
+  "version": "0.6.5",
   "description": "Find Fairhand community projects, submit GitHub pull requests and track verified contributions.",
   "license": "Apache-2.0",
   "type": "module",
@@ -29,7 +29,7 @@
     "url": "git+https://github.com/tongmd/fairhand.git",
     "directory": "cli"
   },
-  "homepage": "https://fairhand.wyndlab.com/community",
+  "homepage": "https://fairhand.dev/community",
   "bugs": {
     "url": "https://github.com/tongmd/fairhand/issues"
   },

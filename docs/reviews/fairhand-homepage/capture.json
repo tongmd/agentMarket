@@ -1,7 +1,7 @@
 {
   "baseline": "origin/main",
   "capturedAt": "2027-01-01T15:26:41.122Z",
-  "catalogSource": "https://fairhand.wyndlab.com/api/github/repos",
+  "catalogSource": "https://fairhand.dev/api/github/repos",
   "catalog": [
     {
       "repo": "tongmd/ulemii",

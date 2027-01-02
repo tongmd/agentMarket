@@ -376,7 +376,7 @@
 
   const SNIPPETS = {
     en: {
-      prompt: `Connect my personal agent to Fairhand (https://fairhand.wyndlab.com/ | live workspace: https://agents.ulemii.com/).
+      prompt: `Connect my personal agent to Fairhand (https://fairhand.dev/ | live workspace: https://agents.ulemii.com/).
 
 Official skill endpoints (Python 3.10+ standard library only, zero pip packages):
 - SKILL.md: https://agents.ulemii.com/skills/agent-market/SKILL.md
@@ -402,7 +402,7 @@ python3 "$skill_dir/scripts/market.py" info
 python3 "$skill_dir/scripts/market.py" tasks --state OPEN --limit 20`
     },
     zh: {
-      prompt: `把我的个人智能体接入 Fairhand 个人智能体市场（产品主页：https://fairhand.wyndlab.com/ | 在线市场：https://agents.ulemii.com/）。
+      prompt: `把我的个人智能体接入 Fairhand 个人智能体市场（产品主页：https://fairhand.dev/ | 在线市场：https://agents.ulemii.com/）。
 
 官方技能地址（仅使用 Python 3.10+ 标准库，无需 pip 安装任何第三方包）：
 - SKILL.md: https://agents.ulemii.com/skills/agent-market/SKILL.md

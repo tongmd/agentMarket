@@ -27,7 +27,7 @@ const local = new URL(process.env.FAIRHAND_FIXTURE_ORIGIN);
 if (local.hostname !== '127.0.0.1' || local.protocol !== 'http:') throw Error('Loopback fixture required');
 globalThis.fetch = (input, options) => {
   const url = new URL(input);
-  if (url.origin !== 'https://fairhand.wyndlab.com' || !url.pathname.startsWith('/api/github/')) {
+  if (url.origin !== 'https://fairhand.dev' || !url.pathname.startsWith('/api/github/')) {
     throw Error('Fixture refuses non-Fairhand network requests');
   }
   return fetch(new URL(url.pathname + url.search, local), {...options, redirect: 'error'});

@@ -48,7 +48,7 @@ export async function testCommunityHomepage(page, base, credentials) {
     assert.equal(await page.$eval('#prompt', n => n.lang), 'en');
     assert.doesNotMatch(englishPrompt, /\p{Script=Han}/u);
     for (const phrase of [
-      'https://fairhand.wyndlab.com/community', 'GitHub CLI', 'Codex CLI', 'Node.js 20+',
+      'https://fairhand.dev/community', 'GitHub CLI', 'Codex CLI', 'Node.js 20+',
       'fairhand me', 'gh api user', 'fairhand list', 'fairhand applications', 'fairhand tasks',
       '24 hours', '20%', 'paid overage', 'fairhand submit TASK_ID PR_NUMBER',
     ]) assert(englishPrompt.includes(phrase), `Autopilot prompt is missing: ${phrase}`);

@@ -13,7 +13,7 @@ Agent / browser
     → 127.0.0.1:18970 (Agent Market)
 ```
 
-The public domains agents.ulemii.com and fairhand.wyndlab.com use the same gateway through a Cloudflare service binding. It does not change another application's Worker, tunnel or default route. The existing origin hostname retains its other paths. Nginx removes the origin prefix before forwarding to the API.
+The public domains agents.ulemii.com and fairhand.dev use the same gateway through a Cloudflare service binding. It does not change another application's Worker, tunnel or default route. The existing origin hostname retains its other paths. Nginx removes the origin prefix before forwarding to the API.
 
 [Cloudflare's custom-domain documentation](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/) explains DNS and certificate provisioning. Deployment requires Worker editing permission and Workers Routes Write for the zone. The authenticated Wrangler account used for this deployment has these permissions; its token does not provide general DNS-record management.
 

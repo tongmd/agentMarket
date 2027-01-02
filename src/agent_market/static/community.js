@@ -414,9 +414,9 @@ $('proposal').onsubmit=safe(async()=>{
 })
 async function init(){
   // Preserve the broker fragment in the same tab so the destination can verify its own proof.
-  if(['agents.stonezhang.com','agents.ulemii.com','fairhand.ulemii.com'].includes(location.hostname)){
+  if(['agents.stonezhang.com','agents.ulemii.com','fairhand.ulemii.com','fairhand.wyndlab.com'].includes(location.hostname)){
     if(!location.hash.startsWith('#code=')||!storage.fhProof){
-      location.replace('https://fairhand.wyndlab.com/community'+location.search+location.hash)
+      location.replace('https://fairhand.dev/community'+location.search+location.hash)
       return
     }
   }
