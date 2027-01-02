@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { autoUpdate } from './updates.mjs'
 
 const CACHE_TTL_MS = 20_000
@@ -109,6 +109,24 @@ export function formatBriefText(brief) {
   return lines.join('\n')
 }
 
+// Keep delivery separate from the server's read receipt. Exclusive creation
+// also deduplicates concurrent hooks from multiple Codex profiles.
+export function noticeFile(dir, uid, id) {
+  const key = createHash('sha256').update(String(id)).digest('hex')
+  return join(dir, 'codex-shown', String(uid), key)
+}
+
+export function firstNotice(dir, uid, message) {
+  if (!message?.id || message.read_at != null || message.read === true) return false
+  try {
+    mkdirSync(join(dir, 'codex-shown', String(uid)), { recursive: true, mode: 0o700 })
+    writeFileSync(noticeFile(dir, uid, message.id), '', { flag: 'wx', mode: 0o600 })
+    return true
+  } catch (error) {
+    return error.code !== 'EEXIST'
+  }
+}
+
 function renderHook(format, brief) {
   const text = formatBriefText(brief)
   if (format !== 'codex' || !brief?.messages?.length) return wrapHookOutput(format, text)
@@ -196,6 +214,10 @@ export async function runHook({
     } else {
       return ''
     }
+  }
+  if (brief.github_id != null && brief.github_id !== cfg.github_id) return ''
+  if (format === 'codex' && Array.isArray(brief.messages)) {
+    brief = { ...brief, messages: brief.messages.filter(m => firstNotice(dir, cfg.github_id, m)) }
   }
   return renderHook(format, brief)
 }

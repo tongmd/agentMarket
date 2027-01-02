@@ -596,11 +596,38 @@ test("Codex shows new mail even with a warm empty cache and keeps message text i
   assert.equal(await run(), "");
   const body = "a  b\n" + "z".repeat(500);
   messages.push({ id: "msg_abc", sender_id: 8, body, repo: "a/b" });
-  for (const value of [await run(), await run()]) {
+  const results = await Promise.all(Array.from({ length: 16 }, run));
+  assert.equal(results.filter(Boolean).length, 1);
+  for (const value of results.filter(Boolean)) {
     const out = JSON.parse(value);
     assert.ok(out.systemMessage.includes(body.replace("\n", "\n> ")));
     assert.match(out.hookSpecificOutput.additionalContext, /unrelated prompts/);
   }
-  messages.pop();
   assert.equal(await run(), "");
+  const offline = async () => { throw Error("offline"); };
+  assert.equal(await runHook({ dir, cfg, api: offline }), "");
+  messages.push({ ...messages[0], id: "msg_def", read_at: 1 });
+  assert.equal(await run(), "");
+  messages.push({ ...messages[0], id: "msg_new" });
+  assert.match(await run(), /msg_new/);
+  assert.equal(await run(), "");
+  assert.match(await runHook({ dir, cfg: { ...cfg, github_id: 9 }, api }), /msg_abc/);
+});
+
+test("Codex queue and hook share delivery across processes without changing the inbox", async t => {
+  const { runHook } = await import("../cli/hook.mjs");
+  const { deliver } = await import("../cli/codex-notify.mjs");
+  const home = login(t), dir = join(home, ".config", "fairhand");
+  const cfg = { github_id: 7, api_key: "test-only" };
+  writeFileSync(join(dir, "login.json"), JSON.stringify(cfg));
+  const rows = ["a","b","c"].map(c => ({id: "msg_" + c.repeat(32), body: "same", sender_id: 8, repo: "a/b"}));
+  rows[2].read_at = 1;
+  const ids = rows.map(row => row.id);
+  const once = list => JSON.parse(run(["messages","--json","--codex-once",list.join(",")], rows, home).stdout);
+  assert.deepEqual(once([ids[0], ids[2]]), [rows[0]]);
+  const hook = await runHook({dir,cfg,api:async()=>({ messages:rows })});
+  assert.ok(hook.includes(ids[1]) && !hook.includes(ids[0]) && !hook.includes(ids[2]));
+  assert.deepEqual(once(ids), []);
+  assert.equal(deliver({dir, uid:7, thread:"other", batch:{github_id:7, ids:ids.slice(0,2)}, enqueue:assert.fail}), 0);
+  assert.deepEqual(JSON.parse(run(["messages","--json"], rows.slice(0,2), home).stdout), rows.slice(0,2));
 });

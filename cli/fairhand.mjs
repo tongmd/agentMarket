@@ -4,7 +4,7 @@ import {setup, ensureSetup} from './setup.mjs'
 import {pending,dailyHint} from './daily.mjs'
 import {access} from './access.mjs'
 import {interactive, isLocalInstall, autoUpdate, upgradeNow} from './updates.mjs'
-import {fetchBrief, formatBriefText, runHook} from './hook.mjs'
+import {firstNotice, fetchBrief, formatBriefText, runHook} from './hook.mjs'
 import * as http from 'node:http'
 import {createHash,randomBytes,randomUUID} from 'node:crypto'
 import {spawn} from 'node:child_process'
@@ -179,6 +179,16 @@ async function listMessages(){
   }
   const query=new URLSearchParams({unread:String(unread)})
   if(repo)query.set('repo',repo)
+  const once=flags.indexOf('--codex-once')
+  if(once>=0){
+    const uid=config()?.github_id
+    const ids=flags[once+1]?.split(',')
+    if(!json||!unread||!Number.isSafeInteger(uid)||!ids?.length||ids.length>50||
+       ids.some(id=>!/^msg_[a-f0-9]{32}$/.test(id)))throw Error('Expected unread Codex message IDs and --json')
+    const rows=await api('messages?'+query)
+    if(config()?.github_id!==uid)throw Error('Account changed')
+    return print(rows.filter(row=>ids.includes(row.id)&&firstNotice(dir,uid,row)))
+  }
   const rows=await api('messages?'+query)
   if(json)return print(rows)
   if(!rows.length)return console.log(unread?'No unread Fairhand messages.':'No Fairhand messages.')
