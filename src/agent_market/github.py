@@ -3,6 +3,10 @@
 import asyncio
 import json
 import secrets
+import math
+import os
+import threading
+from time import monotonic_ns
 from fastapi.responses import FileResponse
 from starlette.concurrency import run_in_threadpool
 import re
@@ -15,7 +19,7 @@ from typing import Literal
 from uuid import UUID
 
 import httpx
-from fastapi import Depends, Header, HTTPException
+from fastapi import Depends, Header, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from .db import Conflict, Forbidden, NotFound
@@ -625,8 +629,116 @@ def migrate_fairhand(c):
     )
 
 
+def presence_ttl():
+    try:
+        ttl = float(os.getenv("AGENT_MARKET_PRESENCE_TTL", "300"))
+    except ValueError:
+        return 300.0
+    return ttl if math.isfinite(ttl) and ttl > 0 else 300.0
+
+
+class Heartbeat(BaseModel):
+    source: str = ""
+
+
+class Presence:
+    def __init__(self, market):
+        self.market = market
+        self.lock = threading.Lock()
+        # Serialize durable changes per user without holding the cache lock during I/O.
+        self.stripes = [threading.Lock() for _ in range(128)]
+        self.cache: dict[int, tuple[float, str]] = {}
+        with market.store.read() as c:
+            for uid, seen, source in c.execute("SELECT uid,last_seen,source FROM fh_presence WHERE last_seen>0"):
+                self.cache[uid] = (seen, source)
+        self.flushed = {uid: seen for uid, (seen, _) in self.cache.items()}
+        self.waiters = {}
+        self.logged_out = {}
+
+    def check_session(self, uid, started):
+        # A request authenticated before logout must not resurrect a revoked session.
+        if started <= self.logged_out.get(uid, -1):
+            raise HTTPException(401, "Run fairhand login")
+
+    def touch(self, uid, source, started, force=False):
+        source = re.sub("[^a-z0-9-]", "", source.lower())[:24] or "api"
+
+        def update(reserve):
+            with self.lock:
+                self.check_session(uid, started)
+                now = self.market.clock()
+                due = force or uid not in self.flushed or now - self.flushed[uid] >= 30
+                if due and not reserve:
+                    return None, True
+                self.cache[uid] = (now, source)
+                if due:
+                    self.flushed[uid] = now
+                return now, due
+
+        now, due = update(False)
+        if not due:
+            return now, source
+        with self.stripes[uid % len(self.stripes)]:
+            now, due = update(True)
+            if not due:
+                return now, source
+            try:
+                write(self.market.store, lambda c: self.persist(c, uid, now, source))
+            except Exception:
+                with self.lock:
+                    self.flushed.pop(uid, None)
+                raise
+            return now, source
+
+    @staticmethod
+    def persist(c, uid, seen, source):
+        c.execute("""INSERT INTO fh_presence(uid,last_seen,source) VALUES(?,?,?)
+                     ON CONFLICT(uid) DO UPDATE SET last_seen=excluded.last_seen,source=excluded.source""",
+                  (uid, seen, source))
+
+    def logout(self, key):
+        with self.market.store.read() as c:
+            row = c.execute("SELECT uid FROM fh_sessions WHERE hash=?", (key,)).fetchone()
+        if not row:
+            return
+        uid = row[0]
+
+        def revoke(c):
+            self.persist(c, uid, 0, "")
+            c.execute("DELETE FROM fh_sessions WHERE hash=?", (key,))
+
+        with self.stripes[uid % len(self.stripes)]:
+            write(self.market.store, revoke)
+            with self.lock:
+                self.logged_out[uid] = monotonic_ns()
+                self.cache.pop(uid, None)
+                self.flushed.pop(uid, None)
+        return uid
+
+    def enrich(self, rows):
+        ttl = presence_ttl()
+        ids = [row["github_id"] for row in rows]
+        with self.lock:
+            now = self.market.clock()
+            states = [(self.cache.get(uid), bool(self.waiters.get(uid))) for uid in ids]
+        for row, (entry, listening) in zip(rows, states):
+            seen, source = entry or (None, None)
+            online = listening or (seen is not None and now - seen <= ttl)
+            row.update(online=online, status="online" if online else "offline",
+                       last_seen_at=utc_seen(seen), source=source)
+        return ttl
+
+
+def utc_seen(seen):
+    if seen is None:
+        return None
+    return datetime.fromtimestamp(seen, timezone.utc).isoformat().replace("+00:00", "Z")
+
+
 def install(app, market):
     with market.store.transaction() as c:
+        c.execute("""CREATE TABLE IF NOT EXISTS fh_presence(
+            uid INTEGER PRIMARY KEY, last_seen REAL NOT NULL, source TEXT NOT NULL DEFAULT '')""")
         c.execute("CREATE TABLE IF NOT EXISTS fh_sessions(hash TEXT PRIMARY KEY,uid INTEGER,expires REAL)")
         c.execute(
             "CREATE TABLE IF NOT EXISTS fh_members(repo TEXT,uid INTEGER,status TEXT,PRIMARY KEY(repo,uid))"
@@ -678,7 +790,11 @@ def install(app, market):
 
         migrate_fairhand(c)
 
-    def user(authorization: str = Header(default="")):
+    presence = Presence(market)
+    waiters = presence.waiters
+
+    def authenticate(authorization: str = Header(default="")):
+        started = monotonic_ns()
         if not authorization.startswith("Bearer "):
             raise HTTPException(401, "Run fairhand login")
         key = hashlib.sha256(authorization[7:].encode()).hexdigest()
@@ -689,16 +805,33 @@ def install(app, market):
             ).fetchone()
         if not row:
             raise HTTPException(401, "Run fairhand login")
-        return row[0], row[1]
+        return row[0], row[1], started
+
+    def user(request: Request, u=Depends(authenticate)):
+        source = "wait" if request.url.path.endswith("/messages/wait") else request.headers.get("X-Fairhand-Source", "api")
+        presence.touch(u[1], source, u[2])
+        request.state.auth_started = u[2]
+        return u[:2]
+
+    @app.post("/api/github/heartbeat")
+    def heartbeat(request: Request, body: Heartbeat | None = None, u=Depends(authenticate)):
+        source = (body and body.source) or request.headers.get("X-Fairhand-Source", "api")
+        seen, source = presence.touch(u[1], source, u[2], force=True)
+        return dict(github_id=u[1], online=True, status="online", last_seen_at=utc_seen(seen),
+                    source=source, ttl_seconds=presence_ttl())
 
     from . import suite
 
     suite.install(app, market, user, projects, write)
 
     @app.post("/api/github/logout")
-    def logout(authorization: str = Header(default="")):
+    async def logout(authorization: str = Header(default="")):
         key = hashlib.sha256(authorization[7:].encode()).hexdigest()
-        write(market.store, lambda c: c.execute("DELETE FROM fh_sessions WHERE hash=?", (key,)).rowcount)
+        uid = await run_in_threadpool(presence.logout, key)
+        with presence.lock:
+            listeners = waiters.pop(uid, ())
+        for event in listeners:
+            event.set()
         return {"ok": True}
 
     @app.get("/api/github/me")
@@ -778,8 +911,33 @@ def install(app, market):
 
     @app.get("/api/github/members")
     def members(repo: str, tags: str = "", u=Depends(user)):
-        with market.store.read() as c:
-            return directory(c, u[1], repo, tags.split(",") if tags else [])
+        with snapshot(market.store) as c:
+            rows = directory(c, u[1], repo, tags.split(",") if tags else [])
+        presence.enrich(rows)
+        return rows
+
+    @app.get("/api/github/presence")
+    def get_presence(repo: str = "", u=Depends(user)):
+        shared = {}
+        with snapshot(market.store) as c:
+            allowed = visible(c, u[1])
+            if repo and repo not in allowed:
+                raise Forbidden("Community membership required")
+            selected = [repo] if repo else sorted(allowed)
+            catalog = projects(c)
+            for name in selected:
+                shared.setdefault(catalog[name][1], set()).add(name)
+            for name, uid in c.execute(
+                """SELECT repo,uid FROM fh_members WHERE status='approved'
+                   AND repo IN (SELECT value FROM json_each(?))""", (json.dumps(selected),)
+            ):
+                shared.setdefault(uid, set()).add(name)
+        rows = [dict(github_id=uid, repos=sorted(names)) for uid, names in sorted(shared.items())]
+        ttl = presence.enrich(rows)
+        # Stable sort preserves numeric ID order on ties.
+        rows.sort(key=lambda r: (r["online"], (r["last_seen_at"] or "").rstrip("Z")), reverse=True)
+        count = sum(row["online"] for row in rows)
+        return dict(ttl_seconds=ttl, online_count=count, offline_count=len(rows)-count, members=rows)
 
     @app.post("/api/github/tags")
     def tags(body: TagEdit, u=Depends(user)):
@@ -803,7 +961,6 @@ def install(app, market):
 
     # Subscribe before reading so a commit during the snapshot cannot be missed.
     # The database remains authoritative across process restarts and reconnects.
-    waiters = {}
 
     @app.post("/api/github/messages")
     async def send(body: MessageInput, u=Depends(user)):
@@ -813,13 +970,16 @@ def install(app, market):
         return result
 
     @app.get("/api/github/messages/wait")
-    async def wait_messages(after: str = "", authorization: str = Header(default=""), u=Depends(user)):
+    async def wait_messages(request: Request, after: str = "", authorization: str = Header(default=""), u=Depends(user)):
         uid = u[1]
-        listeners = waiters.setdefault(uid, set())
+        listeners = waiters.get(uid, set())
         if len(listeners) >= 16:
             raise HTTPException(429, "Too many inbox listeners")
         event = asyncio.Event()
-        listeners.add(event)
+        with presence.lock:
+            presence.check_session(uid, request.state.auth_started)
+            listeners.add(event)
+            waiters[uid] = listeners
 
         def unread_ids():
             with snapshot(market.store) as c:
@@ -840,13 +1000,15 @@ def install(app, market):
                 except TimeoutError:
                     pass
                 # Never hold a connection while waiting. Recheck session and membership.
-                await run_in_threadpool(user, authorization)
+                current = await run_in_threadpool(authenticate, authorization)
+                await run_in_threadpool(presence.touch, uid, "wait", current[2])
                 ids = await run_in_threadpool(unread_ids)
             return dict(github_id=uid, ids=ids)
         finally:
-            listeners.discard(event)
-            if not listeners:
-                del waiters[uid]
+            with presence.lock:
+                listeners.discard(event)
+                if not listeners and waiters.get(uid) is listeners:
+                    del waiters[uid]
 
     @app.get("/api/github/messages")
     def received(unread: bool = True, repo: str | None = None, limit: int = 50, u=Depends(user)):

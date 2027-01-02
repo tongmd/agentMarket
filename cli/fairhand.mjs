@@ -31,6 +31,7 @@ async function api(path,body,auth=true,timeout=30000){
   const headers={'Content-Type':'application/json'}
   if(auth){
     if(!config()?.api_key)throw Error('Run fairhand login first')
+    headers['X-Fairhand-Source']=cmd==='hook'||cmd==='codex-notify'?'hook':'cli'
     headers.Authorization='Bearer '+config().api_key
   }
   const res=await fetch(base+path,{headers,method:body?'POST':'GET',body:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(timeout)})
@@ -289,6 +290,22 @@ async function run(){
       return print(pending(...rows))
     }
     case 'skill':return print(skill(a,undefined,{force:args.includes('--force')}))
+    case 'online':case 'presence':{
+      if(b||a&&!/^[\w.-]+\/[\w.-]+$/.test(a))throw Error('Usage: fairhand online [OWNER/REPO] [--json]')
+      const data=await api('presence'+(a?'?repo='+encodeURIComponent(a):''))
+      if(json)return print(data)
+      console.log(data.online_count+' online, '+data.offline_count+' offline')
+      for(const row of data.members){
+        console.log([row.status,'#'+row.github_id,'last seen '+(row.last_seen_at||'unknown'),row.repos?.join(', ')].filter(Boolean).join('  '))
+      }
+      return
+    }
+    case 'heartbeat':case 'ping':{
+      if(a)throw Error('Usage: fairhand heartbeat [--json]')
+      const data=await api('heartbeat',{})
+      if(json)return print(data)
+      return console.log('#'+data.github_id+' online  last seen '+data.last_seen_at)
+    }
     case 'members':case 'match':{
       if(!a||(cmd==='match'&&!b))throw Error('Expected OWNER/REPO and at least one tag for match')
       const query=new URLSearchParams({repo:a,tags:[b,...rest].filter(Boolean).join(',')})
@@ -340,6 +357,7 @@ async function run(){
       'fairhand bind OWNER/REPO (invite approved members with write access) | sync OWNER/REPO [--pending] | unbind OWNER/REPO\n'+
       'fairhand watch OWNER/REPO [OWNER/REPO ...]  Check bound projects for new approvals every minute\n'+
       'fairhand daily [--json] | skill install|remove\n'+
+      'fairhand online [OWNER/REPO] [--json] | heartbeat [--json]\n'+
       'fairhand members OWNER/REPO | match OWNER/REPO TAG ... [--json]\n'+
       'fairhand tag|untag OWNER/REPO GITHUB_ID TAG ...\n'+
       'fairhand assign TASK GITHUB_ID | unassign TASK | inbox [--watch] | read NOTIFICATION_OR_MSG_ID\n'+

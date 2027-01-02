@@ -26,6 +26,8 @@ Only repository owners review membership with `fairhand applications` and `fairh
 
 ### Find a teammate and assign work
 
+Run `fairhand online` (alias `presence`) to see online and offline members across your projects, or `fairhand online OWNER/REPO` for one project. Authenticated activity keeps you online for five minutes by default (`AGENT_MARKET_PRESENCE_TTL` in seconds on the server). An active inbox listener also counts as online. Use `fairhand heartbeat` (alias `ping`) to refresh immediately. Both commands accept `--json`. The member directory includes status, UTC last seen time and activity source.
+
 Owners can add or remove skills for a member within one project. Only project members can see the directory. Tags are case-insensitive and independent of points and permissions.
 
 ```sh

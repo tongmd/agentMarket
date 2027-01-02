@@ -783,3 +783,167 @@ def test_deny_revokes_approved_member_and_clears_tags(community):
         json=dict(repo=REPO, github_id=333, action="approve"),
     ).status_code == 409
 
+
+
+@pytest.mark.parametrize("value", ["0", "-1", "nan", "inf", "bad", ""])
+def test_presence_invalid_ttl(monkeypatch, value):
+    monkeypatch.setenv("AGENT_MARKET_PRESENCE_TTL", value)
+    assert gh.presence_ttl() == 300
+
+
+def test_presence_lifecycle(community, monkeypatch):
+    client, auth, _ = community
+    market = client.app.state.market
+    join(client, auth, 333)
+    start = market.clock()
+    monkeypatch.setenv("AGENT_MARKET_PRESENCE_TTL", "2.5")
+
+    def member():
+        rows = client.get(API + "/members", headers=auth[gh.ADMIN], params=dict(repo=REPO)).json()
+        return next(row for row in rows if row["github_id"] == 333)
+
+    def persisted():
+        with market.store.read() as c:
+            return tuple(c.execute("SELECT last_seen,source FROM fh_presence WHERE uid=333").fetchone())
+
+    assert client.post(API + "/heartbeat").status_code == 401
+    headers = {**auth[333], "X-Fairhand-Source": "CLI!"}
+    assert client.post(API + "/heartbeat", headers=headers).json() == dict(
+        github_id=333, online=True, status="online", source="cli", ttl_seconds=2.5,
+        last_seen_at="2026-01-01T00:00:00Z",
+    )
+    market.clock = lambda: start + 2.5
+    assert member()["online"]
+    market.clock = lambda: start + 2.51
+    assert member()["status"] == "offline"
+    assert client.get(API + "/me", headers=auth[333]).is_success
+    assert member()["source"] == "api"
+    assert persisted() == (start, "cli")
+    market.clock = lambda: start + 30
+    assert client.get(API + "/me", headers=auth[333]).is_success
+    assert persisted() == (start + 30, "api")
+    body = {"source": "A-b !@" * 20}
+    assert client.post(API + "/heartbeat", headers=headers, json=body).json()["source"] == "a-b" * 8
+    assert persisted() == (start + 30, "a-b" * 8)
+    assert client.post(API + "/logout", headers=headers).is_success
+    assert persisted() == (0, "")
+    row = member()
+    assert not row["online"] and row["last_seen_at"] is None and row["source"] is None
+    assert client.post(API + "/heartbeat", headers=headers).status_code == 401
+
+
+def test_presence_visibility_and_order(community):
+    client, auth, _ = community
+    market = client.app.state.market
+    start = market.clock()
+    for uid, repo in [(333, REPO), (333, OTHER), (444, OTHER), (555, REPO)]:
+        join(client, auth, uid, repo)
+    assert client.get(API + "/presence", headers=auth[444], params=dict(repo=REPO)).status_code == 403
+    result = client.get(API + "/presence", headers=auth[444]).json()
+    assert {r["github_id"] for r in result["members"]} == {444, gh.ADMIN, 333}
+    assert all(r["repos"] == [OTHER] for r in result["members"])
+    market.clock = lambda: start + 301
+    assert client.get(API + "/me", headers=auth[gh.ADMIN]).is_success
+    market.clock = lambda: start + 301.25
+    result = client.get(API + "/presence", headers=auth[333]).json()
+    assert [r["github_id"] for r in result["members"]] == [333, gh.ADMIN, 444, 555]
+    assert result["members"][0]["repos"] == sorted([REPO, OTHER])
+    assert result["online_count"] == result["offline_count"] == 2
+
+
+def test_listener_outlives_presence_ttl(community):
+    import time
+
+    client, auth, _ = community
+    join(client, auth, 333)
+    market = client.app.state.market
+    start = market.clock()
+
+    def waiting_member():
+        result = client.get(API + "/presence", headers=auth[gh.ADMIN], params=dict(repo=REPO)).json()
+        return next(row for row in result["members"] if row["github_id"] == 333)
+
+    with ThreadPoolExecutor(1) as pool:
+        reader = pool.submit(client.get, API + "/messages/wait", headers=auth[333])
+        deadline = time.monotonic() + 5
+        while waiting_member()["source"] != "wait":
+            assert time.monotonic() < deadline
+            time.sleep(0.01)
+        market.clock = lambda: start + 301
+        row = waiting_member()
+        assert row["online"] and row["last_seen_at"] == "2026-01-01T00:00:00Z"
+        assert client.post(API + "/logout", headers=auth[333]).is_success
+        assert reader.result(timeout=5).status_code == 401
+        assert not waiting_member()["online"]
+
+
+def test_presence_concurrent_mixed_requests(community, monkeypatch):
+    client, auth, _ = community
+    market = client.app.state.market
+    for uid in (333, 444, 555):
+        join(client, auth, uid)
+    start = market.clock()
+    market.clock = lambda: start + 301
+    active = (333, 444, gh.ADMIN)
+    for uid in active:
+        assert client.get(API + "/me", headers=auth[uid]).is_success
+    writes = []
+    persist = gh.Presence.persist
+
+    def track(c, uid, seen, source):
+        writes.append(uid)
+        persist(c, uid, seen, source)
+
+    monkeypatch.setattr(gh.Presence, "persist", staticmethod(track))
+    barrier = Barrier(60)
+
+    def worker(i):
+        uid = active[i % 3]
+        barrier.wait(timeout=10)
+        for j in range(12):
+            path = ("/me", "/heartbeat", "/members", "/presence")[(i + j) % 4]
+            if path == "/heartbeat":
+                response = client.post(API + path, headers=auth[uid])
+            else:
+                response = client.get(API + path, headers=auth[uid], params=dict(repo=REPO))
+            assert response.status_code == 200, response.text
+            data = response.json()
+            if path in ("/me", "/heartbeat"):
+                assert data["github_id"] == uid
+                continue
+            if path == "/presence":
+                assert (data["online_count"], data["offline_count"]) == (3, 1)
+                data = data["members"]
+            assert len(data) == 4
+            assert {row["github_id"]: row["online"] for row in data} == {
+                333: True, 444: True, gh.ADMIN: True, 555: False,
+            }
+
+    with ThreadPoolExecutor(60) as pool:
+        list(pool.map(worker, range(60)))
+    assert sorted(writes) == sorted(active * 60)
+
+
+def test_logout_beats_inflight_heartbeat(community, monkeypatch):
+    from threading import Event
+
+    client, auth, _ = community
+    join(client, auth, 333)
+    authenticated, resume = Event(), Event()
+    touch = gh.Presence.touch
+
+    def delayed(self, uid, source, started, force=False):
+        if force:
+            authenticated.set()
+            assert resume.wait(5)
+        return touch(self, uid, source, started, force)
+
+    monkeypatch.setattr(gh.Presence, "touch", delayed)
+    with ThreadPoolExecutor(1) as pool:
+        beat = pool.submit(client.post, API + "/heartbeat", headers=auth[333])
+        assert authenticated.wait(5)
+        assert client.post(API + "/logout", headers=auth[333]).is_success
+        resume.set()
+        assert beat.result(timeout=5).status_code == 401
+    data = client.get(API + "/presence", headers=auth[gh.ADMIN], params=dict(repo=REPO)).json()
+    assert data["offline_count"] == 1

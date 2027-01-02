@@ -25,7 +25,10 @@ function notice(text){
 function localizedError(en,zh){return Object.assign(new Error(t(en,zh)),{localized:[en,zh]})}
 async function api(path,body){
   const headers={'Content-Type':'application/json'}
-  if(storage.fhKey)headers.Authorization='Bearer '+storage.fhKey
+  if(storage.fhKey){
+    headers.Authorization='Bearer '+storage.fhKey
+    headers['X-Fairhand-Source']='web'
+  }
   const r=await fetch('/api/github/'+path,{method:body?'POST':'GET',headers,body:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(15000)})
   const v=await r.json()
   if(!r.ok){
@@ -109,12 +112,28 @@ async function inbox(){
     button(item,['Mark as read', '标为已读'],async()=>{await api('inbox/'+id+'/read',{});await inbox()})
   }
 }
+function formatLastSeen(iso){
+  if(!iso)return null
+  const ms=Date.parse(iso)
+  if(Number.isNaN(ms))return null
+  const mins=Math.max(1,Math.floor((Date.now()-ms)/60000))
+  if(mins<60)return [mins+'m ago',mins+' 分钟前']
+  const hrs=Math.floor(mins/60)
+  if(hrs<24)return [hrs+'h ago',hrs+' 小时前']
+  const days=Math.floor(hrs/24)
+  return [days+'d ago',days+' 天前']
+}
 function people(root,repo,members,isOwner){
   const box=el(root,'details')
-  el(box,'summary',['Members and skills · '+members.length,'项目成员与技能标签 · '+members.length])
+  const onlineCount=members.filter(m=>m.online).length
+  el(box,'summary',['Members and skills · '+onlineCount+' online / '+members.length,'项目成员与技能标签 · '+onlineCount+' 人在线 / 共 '+members.length+' 人'])
   for(const m of members){
     const row=el(box,'article','','row')
     link(row,'https://api.github.com/user/'+m.github_id,'GitHub ID '+m.github_id)
+    const seen=formatLastSeen(m.last_seen_at)
+    const statusText=m.online?['Online','在线']:seen?['Offline · '+seen[0],'离线 · '+seen[1]]:['Offline','离线']
+    const badge=el(row,'span',statusText,'presence '+(m.online?'is-online':'is-offline'))
+    if(m.last_seen_at)badge.title=m.last_seen_at
     const edit=(action,tags)=>change('tags',{repo,github_id:m.github_id,action,tags})
     for(const tag of m.tags){
       if(isOwner)button(row,tag+' ×',()=>edit('remove',[tag]))
@@ -134,7 +153,7 @@ function people(root,repo,members,isOwner){
     localize(unassigned,'Any member','不限成员')
     select.add(unassigned)
     for(const m of members.filter(m=>m.can_assign_to)){
-      const label=['GitHub ID '+m.github_id,...m.tags].join(' · ')
+      const label=['GitHub ID '+m.github_id,m.online?'online':'offline',...m.tags].join(' · ')
       select.add(new Option(label,String(m.github_id),false,m.github_id===current))
     }
     return ()=>Number(select.value)||null

@@ -12,10 +12,11 @@ const catalog = [
   { repo: "owner/alpha", id: 10, owner_id: 1 },
 ];
 
-function run(args, data, home = "/nonexistent", status = 200) {
+function run(args, data, home = "/nonexistent", status = 200, traceSource = false) {
   // Intercept fetch before CLI startup, even if a future CLI catches request errors.
   const preload = `
     globalThis.fetch = async (url, init) => {
+      if (${traceSource}) console.error(new Headers(init.headers).get("X-Fairhand-Source"));
       console.error(init.method, url, new Headers(init.headers).has("authorization"));
       return Response.json(${JSON.stringify(data)}, {status: ${status}});
     };
@@ -46,7 +47,7 @@ function login(t) {
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const dir = join(home, ".config", "fairhand");
   mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, "login.json"), JSON.stringify({ api_key: "test-only" }));
+  writeFileSync(join(dir, "login.json"), JSON.stringify({ api_key: "test-only", github_id: 2 }));
   return home;
 }
 
@@ -630,4 +631,34 @@ test("Codex queue and hook share delivery across processes without changing the 
   assert.deepEqual(once(ids), []);
   assert.equal(deliver({dir, uid:7, thread:"other", batch:{github_id:7, ids:ids.slice(0,2)}, enqueue:assert.fail}), 0);
   assert.deepEqual(JSON.parse(run(["messages","--json"], rows.slice(0,2), home).stdout), rows.slice(0,2));
+});
+
+test("online and presence show shared projects and preserve JSON", t => {
+  const home = login(t);
+  const data = {online_count: 1, offline_count: 1, members: [
+    {github_id: 2, online: true, status: "online", last_seen_at: "2026-01-01T00:00:00Z", source: "cli", repos: ["owner/alpha"]},
+    {github_id: 3, online: false, status: "offline", last_seen_at: null, source: null, repos: ["owner/alpha"]},
+  ]};
+  const summary = run(["online"], data, home, 200, true);
+  assert.equal(summary.status, 0, summary.stderr);
+  assert.match(summary.stderr, /^cli\nGET https:\/\/fairhand.dev\/api\/github\/presence true/);
+  assert.match(summary.stdout, /1 online, 1 offline\nonline +#2 +last seen 2026-01-01T00:00:00Z.*\noffline +#3 +last seen unknown/);
+  const result = run(["presence", "owner/alpha", "--json"], data, home);
+  assert.match(result.stderr, /presence\?repo=owner%2Falpha true/);
+  assert.deepEqual(JSON.parse(result.stdout), data);
+  assert.deepEqual(JSON.parse(run(["members", "owner/alpha", "--json"], data.members, home).stdout), data.members);
+});
+
+test("heartbeat and ping POST with CLI source", t => {
+  const home = login(t);
+  const data = {github_id: 2, online: true, status: "online", last_seen_at: "2026-01-01T00:00:00Z", source: "cli", ttl_seconds: 300};
+  const result = run(["heartbeat", "--json"], data, home, 200, true);
+  assert.match(result.stderr, /^cli\nPOST https:\/\/fairhand.dev\/api\/github\/heartbeat true/);
+  assert.deepEqual(JSON.parse(result.stdout), data);
+  assert.match(run(["ping"], data, home).stdout, /#2 online/);
+});
+
+test("hook sends hook source on authenticated calls", t => {
+  const result = run(["hook", "--no-cache"], {}, login(t), 200, true);
+  assert.match(result.stderr, /hook\nGET .*\/brief true/);
 });

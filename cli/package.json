@@ -1,6 +1,6 @@
 {
   "name": "fairhand",
-  "version": "0.6.5",
+  "version": "0.6.6",
   "description": "Find Fairhand community projects, submit GitHub pull requests and track verified contributions.",
   "license": "Apache-2.0",
   "type": "module",
