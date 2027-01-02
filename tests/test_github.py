@@ -756,3 +756,30 @@ def test_fairhand_rename_preserves_existing_community(tmp_path):
                 assert gh.directory(c, gh.ADMIN, new, ["python"])[0]["github_id"] == 333
                 (message,) = gh.messages(c, 333, allowed)
                 assert (message["repo"], message["body"], message["task_id"]) == (new, old, "task")
+
+
+def test_deny_revokes_approved_member_and_clears_tags(community):
+    client, auth, _ = community
+    join(client, auth, 333)
+    assert client.post(
+        f"{API}/tags", headers=auth[gh.ADMIN],
+        json=dict(repo=REPO, github_id=333, tags=["python"], action="add"),
+    ).status_code == 200
+    assert any(m["github_id"] == 333 for m in client.get(f"{API}/members", headers=auth[gh.ADMIN], params=dict(repo=REPO)).json())
+
+    revoked = client.post(
+        f"{API}/membership", headers=auth[gh.ADMIN],
+        json=dict(repo=REPO, github_id=333, action="deny"),
+    )
+    assert revoked.status_code == 200
+    assert revoked.json() == dict(repo=REPO, uid=333, status="denied")
+    assert all(m["github_id"] != 333 for m in client.get(f"{API}/members", headers=auth[gh.ADMIN], params=dict(repo=REPO)).json())
+    assert client.post(
+        f"{API}/membership", headers=auth[gh.ADMIN],
+        json=dict(repo=REPO, github_id=333, action="deny"),
+    ).status_code == 409
+    assert client.post(
+        f"{API}/membership", headers=auth[gh.ADMIN],
+        json=dict(repo=REPO, github_id=333, action="approve"),
+    ).status_code == 409
+

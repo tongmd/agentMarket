@@ -998,11 +998,15 @@ def member(c, uid, b):
             raise Forbidden("Publisher only")
         target = b.github_id
         status = "approved" if b.action == "approve" else "denied"
+        allowed = ("pending",) if b.action == "approve" else ("pending", "approved")
+        placeholders = ",".join("?" for _ in allowed)
         if not c.execute(
-            "UPDATE fh_members SET status=? WHERE repo=? AND uid=? AND status='pending'",
-            (status, b.repo, target),
+            f"UPDATE fh_members SET status=? WHERE repo=? AND uid=? AND status IN ({placeholders})",
+            (status, b.repo, target, *allowed),
         ).rowcount:
-            raise Conflict("No pending application")
+            raise Conflict("No pending application" if b.action == "approve" else "No active membership or pending application")
+        if b.action == "deny":
+            c.execute("DELETE FROM fh_tags WHERE repo=? AND uid=?", (b.repo, target))
     return dict(c.execute("SELECT * FROM fh_members WHERE repo=? AND uid=?", (b.repo, target)).fetchone())
 
 
