@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import "./build.mjs";
 
 const { default: worker, byteRange } = await import("./worker.mjs");
-const url = "https://agentmarket.ulemii.com/film/personal-agent-market.mp4";
+const url = "https://agentmarket.stonezhang.com/film/personal-agent-market.mp4";
 const movie = readFileSync(new URL("../../site/film/personal-agent-market.mp4", import.meta.url));
 
 test("ranges handle bounds, suffixes and unsupported multi-range requests", () => {

@@ -32,7 +32,7 @@ for (const flags of [[], ["--json"], ["--projects"], ["--projects", "--json"]]) 
   test(["fairhand list", ...flags].join(" ") + " uses only the public community catalog", () => {
     const result = run(["list", ...flags], catalog);
     assert.equal(result.status, 0, result.stderr);
-    assert.equal(result.stderr.trim(), "GET https://fairhand.ulemii.com/api/github/repos false");
+    assert.equal(result.stderr.trim(), "GET https://fairhand.wyndlab.com/api/github/repos false");
     if (flags.includes("--json")) {
       assert.deepEqual(JSON.parse(result.stdout), [catalog[1], catalog[0]].map(row => ({ ...row, fairhand: true })));
     } else {
@@ -64,7 +64,7 @@ test("contributions reports each project separately and preserves large point to
   function report(...args) {
     const result = run(["contributions", ...args], [zeta, alpha, other], home);
     assert.equal(result.status, 0, result.stderr);
-    assert.equal(result.stderr.trim(), "GET https://fairhand.ulemii.com/api/github/contributions true");
+    assert.equal(result.stderr.trim(), "GET https://fairhand.wyndlab.com/api/github/contributions true");
     return result.stdout;
   }
   assert.deepEqual(JSON.parse(report("--json")), [
@@ -317,16 +317,16 @@ test("send, messages, read msg_..., available and brief commands hit scoped endp
 
   const sent = run(["send", "owner/alpha", "123", "--task", task, "Please", "check"], { id: msg, ok: true }, home);
   assert.equal(sent.status, 0, sent.stderr);
-  assert.match(sent.stderr, /POST https:\/\/fairhand\.ulemii\.com\/api\/github\/messages true/);
+  assert.match(sent.stderr, /POST https:\/\/fairhand\.wyndlab\.com\/api\/github\/messages true/);
   assert.equal(JSON.parse(sent.stdout).id, msg);
 
   const listed = run(["messages", "--repo", "owner/alpha", "--json"], [{ id: msg, repo: "owner/alpha", sender_id: 9, body: "hi" }], home);
   assert.equal(listed.status, 0, listed.stderr);
-  assert.match(listed.stderr, /GET https:\/\/fairhand\.ulemii\.com\/api\/github\/messages\?unread=true&repo=owner%2Falpha true/);
+  assert.match(listed.stderr, /GET https:\/\/fairhand\.wyndlab\.com\/api\/github\/messages\?unread=true&repo=owner%2Falpha true/);
 
   const ack = run(["read", msg], { id: msg, ok: true, read: true }, home);
   assert.equal(ack.status, 0, ack.stderr);
-  assert.match(ack.stderr, new RegExp(`POST https://fairhand\\.ulemii\\.com/api/github/messages/${msg}/read true`));
+  assert.match(ack.stderr, new RegExp(`POST https://fairhand\\.wyndlab\\.com/api/github/messages/${msg}/read true`));
 
   const briefPayload = {
     github_id: 5,

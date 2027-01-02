@@ -88,7 +88,7 @@ function installAntigravityPlugin(home, command, version) {
     author: 'Fairhand',
     description: 'Receive Fairhand teammate messages and see open claimable tasks automatically in Antigravity.',
     displayName: 'Fairhand',
-    homepage: 'https://fairhand.ulemii.com/community',
+    homepage: 'https://fairhand.wyndlab.com/community',
     name: 'fairhand',
     repository: 'https://github.com/tongmd/agentMarket',
     version
