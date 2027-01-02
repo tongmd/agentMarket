@@ -19,8 +19,8 @@ dev = ["pytest>=8,<10", "ruff>=0.11,<1", "pytest-cov>=6,<8"]
 agent-market = "agent_market.cli:main"
 
 [project.urls]
-Repository = "https://github.com/tongmd/agent-market"
-Issues = "https://github.com/tongmd/agent-market/issues"
+Repository = "https://github.com/tongmd/fairhand"
+Issues = "https://github.com/tongmd/fairhand/issues"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/agent_market"]

@@ -21,6 +21,8 @@ from pydantic import BaseModel, Field
 from .db import Conflict, Forbidden, NotFound
 
 PROJECTS = json.loads(Path(__file__).with_name("projects.json").read_text())
+FAIRHAND = "tongmd/fairhand"
+FAIRHAND_ID, ADMIN = PROJECTS[FAIRHAND]
 BROKER = "https://app.ulemii.com/auth/fairhand/exchange"
 
 
@@ -607,6 +609,22 @@ def send_message(market, u, body):
     return write(market.store, op)
 
 
+def migrate_fairhand(c):
+    """Rename live project keys once in the install transaction. Audit events stay immutable."""
+    c.execute("CREATE TABLE IF NOT EXISTS fh_migrations(name TEXT PRIMARY KEY)")
+    if not c.execute("INSERT OR IGNORE INTO fh_migrations VALUES ('rename_fairhand')").rowcount:
+        return
+    old = "tongmd/agentMarket"
+    # Fail atomically on conflicting keys instead of replacing any user's records.
+    for table in ("fh_members", "fh_tags", "fh_messages"):
+        c.execute(f"UPDATE {table} SET repo=? WHERE repo=?", (FAIRHAND, old))
+    c.execute(
+        """UPDATE fh_jobs SET data=json_set(data,'$.repo',?)
+           WHERE json_extract(data,'$.repo')=? AND json_extract(data,'$.repo_id')=?""",
+        (FAIRHAND, old, FAIRHAND_ID),
+    )
+
+
 def install(app, market):
     with market.store.transaction() as c:
         c.execute("CREATE TABLE IF NOT EXISTS fh_sessions(hash TEXT PRIMARY KEY,uid INTEGER,expires REAL)")
@@ -657,6 +675,8 @@ def install(app, market):
                 repo_id INTEGER NOT NULL,uid INTEGER NOT NULL,points TEXT NOT NULL,
                 prs INTEGER NOT NULL, PRIMARY KEY(repo_id,uid))"""
         )
+
+        migrate_fairhand(c)
 
     def user(authorization: str = Header(default="")):
         if not authorization.startswith("Bearer "):
@@ -930,9 +950,6 @@ def install(app, market):
     @app.post("/api/github/tasks/{task}")
     def change(task: str, body: Review, u=Depends(user)):
         return review(market, u, task, body)
-
-
-ADMIN = PROJECTS["tongmd/agentMarket"][1]
 
 
 class Proposal(BaseModel):

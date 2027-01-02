@@ -9,7 +9,7 @@ import subprocess
 import sys
 from urllib.parse import quote
 
-repo = "tongmd/agentMarket"
+repo = "tongmd/fairhand"
 sha, dest = sys.argv[1:]
 cache = Path.home() / "blobs"
 cache.mkdir(exist_ok=True)

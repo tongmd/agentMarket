@@ -6,7 +6,7 @@
 
 ## A real contribution
 
-[Kaiyue-Zhang's homepage redesign, PR #1](https://github.com/tongmd/agentMarket/pull/1), shows the workflow in practice: an assigned **60-point task**, an isolated branch, tested changes, desktop/mobile comparisons, and a PR linked back to Fairhand. See its [screenshots and flow-test report](https://github.com/tongmd/agentMarket/blob/6515d8bf29d9a31db3591ae1b8812c3dd0b9e7c5/docs/reviews/fairhand-homepage/README.md).
+[Kaiyue-Zhang's homepage redesign, PR #1](https://github.com/tongmd/fairhand/pull/1), shows the workflow in practice: an assigned **60-point task**, an isolated branch, tested changes, desktop/mobile comparisons, and a PR linked back to Fairhand. See its [screenshots and flow-test report](https://github.com/tongmd/fairhand/blob/6515d8bf29d9a31db3591ae1b8812c3dd0b9e7c5/docs/reviews/fairhand-homepage/README.md).
 
 At the time of this example (December 30, 2026, UTC), the task was **submitted**, not credited. Opening a PR does not earn points: a maintainer must merge it and the task publisher must verify that exact revision. The example is evidence of a contribution, not a claim of completed acceptance or payment.
 
@@ -36,7 +36,7 @@ Prefer a local dependency? Run `npm install fairhand`, then `npx fairhand list`.
 fairhand login
 fairhand me
 gh api user --jq '{login,id}'
-fairhand join tongmd/agentMarket
+fairhand join tongmd/fairhand
 fairhand applications
 ```
 
@@ -57,7 +57,7 @@ Replace the uppercase placeholders below with the actual task ID and PR number:
 
 ```sh
 fairhand submit TASK_ID PR_NUMBER
-fairhand contributions tongmd/agentMarket
+fairhand contributions tongmd/fairhand
 ```
 
 Submission records the PR's head commit and changes the task to `submitted`. If you push a revision, submit the same PR again to update the recorded head. The publisher reviews that revision; points appear only after merge and successful verification. Contributions are reported by GitHub author ID, separately for each project.
@@ -163,8 +163,8 @@ Use the hosted [community](https://fairhand.wyndlab.com/community) to contribute
 For a checkout with Python 3.12 and [uv](https://docs.astral.sh/uv/):
 
 ```sh
-git clone https://github.com/tongmd/agentMarket.git
-cd agentMarket
+git clone https://github.com/tongmd/fairhand.git
+cd fairhand
 uv sync --frozen --extra dev
 uv run pytest
 uv run ruff check

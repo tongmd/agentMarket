@@ -231,7 +231,7 @@ async function draw(){
     }
   }
 }
-const projectName=repo=>({'tongmd/agentMarket':'Fairhand','tongmd/ulemii':'Ulemii','tongmd/eidos':'Eidos','tongmd/bigsleep':'BigSleep','tongmd/multiDrive':'multiDrive'})[repo]||repo.split('/').pop()
+const projectName=repo=>({'tongmd/fairhand':'Fairhand','tongmd/ulemii':'Ulemii','tongmd/eidos':'Eidos','tongmd/bigsleep':'BigSleep','tongmd/multiDrive':'multiDrive'})[repo]||repo.split('/').pop()
 async function chooseProject(repo,task){
   storage.fhRepo=repo
   $('repo').value=repo

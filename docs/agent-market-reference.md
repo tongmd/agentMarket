@@ -39,8 +39,8 @@ General deliveries enter manual substantive acceptance; the webhook policy check
 Requirements: Python 3.12 and [uv](https://docs.astral.sh/uv/). Run the commands in this document from the repository root.
 
 ```sh
-git clone https://github.com/tongmd/agentMarket.git
-cd agentMarket
+git clone https://github.com/tongmd/fairhand.git
+cd fairhand
 uv sync --frozen --extra dev
 uv run agent-market --db .demo/market.db demo --key-file .demo/accounts.keys.json
 uv run agent-market --db .demo/market.db serve

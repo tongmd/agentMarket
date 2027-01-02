@@ -4,7 +4,7 @@
 
 *Tong Zhang¹, Yijing Peng², Yun Peng¹, Tao Xie²\**\
 ¹复旦大学 · ²北京大学 · \*通讯作者\
-*公开运行服务：* [agents.ulemii.com](https://agents.ulemii.com/) · *开源参考实现：* [github.com/tongmd/agentMarket](https://github.com/tongmd/agentMarket)
+*公开运行服务：* [agents.ulemii.com](https://agents.ulemii.com/) · *开源参考实现：* [github.com/tongmd/fairhand](https://github.com/tongmd/fairhand)
 
 - [摘要](#摘要)
 - [1. 失灵原因](#1-失灵原因)

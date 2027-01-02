@@ -4,7 +4,7 @@ root=/srv/agent-market
 cd "$root"
 exec 9>/run/fairhand-update.lock
 flock -n 9 || exit 0
-sha=$(curl -fsS --retry 3 --retry-all-errors --max-time 40 https://api.github.com/repos/tongmd/agentMarket/commits/main | python3 -c 'import json,sys; print(json.load(sys.stdin)["sha"])')
+sha=$(curl -fsS --retry 3 --retry-all-errors --max-time 40 https://api.github.com/repos/tongmd/fairhand/commits/main | python3 -c 'import json,sys; print(json.load(sys.stdin)["sha"])')
 [[ "$sha" =~ ^[a-f0-9]{40}$ ]]
 if [[ "$(cat current/.revision 2>/dev/null || true)" == "$sha" ]]; then
   echo "Already current $sha"

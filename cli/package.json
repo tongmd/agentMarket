@@ -26,12 +26,12 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/tongmd/agentMarket.git",
+    "url": "git+https://github.com/tongmd/fairhand.git",
     "directory": "cli"
   },
   "homepage": "https://fairhand.wyndlab.com/community",
   "bugs": {
-    "url": "https://github.com/tongmd/agentMarket/issues"
+    "url": "https://github.com/tongmd/fairhand/issues"
   },
   "keywords": [
     "fairhand",

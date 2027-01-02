@@ -725,3 +725,34 @@ def test_inbox_wait_wakes_only_recipient_and_recovers_on_reconnect(community):
             assert reader.result(timeout=5).json() == dict(github_id=333, ids=[sent["id"]])
     assert client.get(path, headers=auth[333]).json()["ids"] == [sent["id"]]
     assert client.get(path, headers=auth[444], params={"after": sent["id"]}).json()["ids"] == []
+
+
+def test_fairhand_rename_preserves_existing_community(tmp_path):
+    path = str(tmp_path / "legacy.db")
+    old, new = "tongmd/agentMarket", "tongmd/fairhand"
+    assert gh.PROJECTS[new] == [1473922012, gh.ADMIN]
+    with TestClient(create_app(path)) as client:
+        with client.app.state.market.store.transaction() as c:
+            # Simulate a pre-rename installation in this disposable database.
+            c.execute("DROP TABLE fh_migrations")
+            c.execute("INSERT INTO fh_members VALUES (?,333,'approved')", (old,))
+            c.execute("INSERT INTO fh_tags VALUES (?,333,'python')", (old,))
+            c.execute(
+                """INSERT INTO fh_jobs VALUES ('task',json_object(
+                    'repo',?,'repo_id',1473922012,'title',?))""",
+                (old, old),
+            )
+            c.execute(
+                "INSERT INTO fh_messages VALUES ('msg','req',?,?,333,'task',?,123,NULL)",
+                (old, gh.ADMIN, old),
+            )
+
+    for _ in range(2):
+        with TestClient(create_app(path)) as client:
+            with client.app.state.market.store.read() as c:
+                allowed = gh.visible(c, 333)
+                assert allowed == {new}
+                assert gh.load(c, "task") == dict(repo=new, repo_id=1473922012, title=old)
+                assert gh.directory(c, gh.ADMIN, new, ["python"])[0]["github_id"] == 333
+                (message,) = gh.messages(c, 333, allowed)
+                assert (message["repo"], message["body"], message["task_id"]) == (new, old, "task")

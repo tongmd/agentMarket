@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   test:
-    if: github.repository == 'tongmd/agentMarket' && github.ref == 'refs/heads/main'
+    if: github.repository == 'tongmd/fairhand' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

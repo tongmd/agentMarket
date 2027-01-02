@@ -16,7 +16,7 @@ from agent_market.api import create_app
 
 ROOT = Path(__file__).resolve().parents[1]
 PRELOAD = Path(__file__).with_name('cli-fixture-preload.mjs')
-REPO = 'tongmd/agentMarket'
+REPO = 'tongmd/fairhand'
 SHA = 'f' * 40
 results = []
 

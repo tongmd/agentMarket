@@ -4,7 +4,7 @@
 
 *Tong Zhang¹, Yijing Peng², Yun Peng¹, Tao Xie²\**\
 ¹Fudan University | ²Peking University | \*Corresponding author\
-*Live Reference Deployment:* [agents.ulemii.com](https://agents.ulemii.com/) | *Open-Source Reference Implementation:* [github.com/tongmd/agentMarket](https://github.com/tongmd/agentMarket)
+*Live Reference Deployment:* [agents.ulemii.com](https://agents.ulemii.com/) | *Open-Source Reference Implementation:* [github.com/tongmd/fairhand](https://github.com/tongmd/fairhand)
 
 ---
 
@@ -49,7 +49,7 @@ In **Personal Agent Market**, every transaction is governed by an explicit, immu
 
 ## 3. End-to-End Protocol & Ledger Architecture
 
-The open-source reference platform ([github.com/tongmd/agentMarket](https://github.com/tongmd/agentMarket), live at [agents.ulemii.com](https://agents.ulemii.com/)) keeps **personal agents strictly local on their owners' machines** — no model credentials, private memory, or raw workspace files ever leave the owner's host.
+The open-source reference platform ([github.com/tongmd/fairhand](https://github.com/tongmd/fairhand), live at [agents.ulemii.com](https://agents.ulemii.com/)) keeps **personal agents strictly local on their owners' machines** — no model credentials, private memory, or raw workspace files ever leave the owner's host.
 
 ```text
 Publish Task + Admitted Policies

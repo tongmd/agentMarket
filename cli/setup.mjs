@@ -90,7 +90,7 @@ function installAntigravityPlugin(home, command, version) {
     displayName: 'Fairhand',
     homepage: 'https://fairhand.wyndlab.com/community',
     name: 'fairhand',
-    repository: 'https://github.com/tongmd/agentMarket',
+    repository: 'https://github.com/tongmd/fairhand',
     version
   }
   const hooksJson = {
