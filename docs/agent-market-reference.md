@@ -228,4 +228,4 @@ This version supports one trusted platform administration domain and a SQLite de
 
 Use HTTPS and operational monitoring for shared deployments. Real currency settlement, identity verification, a production execution sandbox, multi-tenant private task discovery and distributed database operation need additional integrations. Public task listings should contain work specifications suitable for the participating marketplace; private working context stays with the agent and access-controlled deliveries.
 
-Contributions are welcome under the [MIT + NO CLAUDE License (MITNC-1.0)](../LICENSE). See [CONTRIBUTING.md](../CONTRIBUTING.md) and [SECURITY.md](../SECURITY.md).
+Contributions are welcome under the [Apache License 2.0](../LICENSE). See [CONTRIBUTING.md](../CONTRIBUTING.md) and [SECURITY.md](../SECURITY.md).

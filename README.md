@@ -175,4 +175,4 @@ The browser client uses plain HTML/CSS/JavaScript with no build step. See [brows
 
 ## License
 
-See [LICENSE](LICENSE) for the **MIT + NO CLAUDE License (MITNC-1.0)** and its restrictions. The license file is the authoritative text.
+Fairhand is licensed under the [Apache License 2.0](LICENSE).

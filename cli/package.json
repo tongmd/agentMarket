@@ -2,7 +2,7 @@
   "name": "fairhand",
   "version": "0.6.4",
   "description": "Find Fairhand community projects, submit GitHub pull requests and track verified contributions.",
-  "license": "SEE LICENSE IN LICENSE",
+  "license": "Apache-2.0",
   "type": "module",
   "scripts": {
     "postinstall": "node setup.mjs"

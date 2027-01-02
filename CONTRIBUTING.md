@@ -38,4 +38,4 @@ Before opening a pull request:
 3. Update API examples and operation notes when behavior changes.
 4. Check the diff for secrets, databases, private artifacts, and unrelated files.
 
-Contributions are provided under the repository’s [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE). Do not add material that you do not have the right to publish. Report vulnerabilities through the process in [SECURITY.md](SECURITY.md).
+Contributions are provided under the repository’s [Apache License 2.0](LICENSE). Do not add material that you do not have the right to publish. Report vulnerabilities through the process in [SECURITY.md](SECURITY.md).
